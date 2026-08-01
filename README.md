@@ -1,8 +1,9 @@
 # Markdown TeX Viewer 📄✨
 
 > **Markdown TeX Viewer** は、Markdown 執筆および TeX / LaTeX 数式のリアルタイム表示、Typst WebAssembly による高精度ベクター PDF 出力を実現するクロスプラットフォーム（Web PWA / Android）高性能エディタです。
-webアプリ版へ今すぐアクセス！https://markdown-tex-viewer.pages.dev
+
 ---
+webアプリ版へ今すぐアクセス！https://markdown-tex-viewer.pages.dev
 
 ## 🌟 主な機能 (Features)
 
