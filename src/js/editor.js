@@ -504,20 +504,66 @@ export class Editor {
         <span class="error-badge-title">TeX 構文エラー (${errors.length}件)</span>
       </div>
       <div class="editor-error-items">
-        ${errors.map(err => `
-          <div class="editor-error-item" data-line="${err.line}">
-            <span class="error-item-line">行 ${err.line}:</span>
-            <span class="error-item-msg">${this.escapeHtml(err.message)}</span>
+        ${errors.map((err, idx) => `
+          <div class="editor-error-item" data-line="${err.line}" data-index="${idx}">
+            <div class="editor-error-item-main">
+              <span class="error-item-line" title="該当行へ移動">行 ${err.line}:</span>
+              <span class="error-item-msg">${this.escapeHtml(err.message)}</span>
+              <button type="button" class="error-toggle-btn" title="詳細を表示/折りたたむ">
+                <span class="toggle-text">詳細</span>
+                <span class="toggle-icon">▽</span>
+              </button>
+            </div>
+            <div class="error-item-detail" style="display: none;">
+              ${err.fullExpr ? `
+                <div class="error-detail-row">
+                  <span class="error-detail-label">対象の数式:</span>
+                  <pre class="error-detail-code"><code>${this.escapeHtml(err.fullExpr)}</code></pre>
+                </div>
+              ` : ''}
+              ${err.rawMessage ? `
+                <div class="error-detail-row">
+                  <span class="error-detail-label">エラー詳細:</span>
+                  <div class="error-detail-text">${this.escapeHtml(err.rawMessage)}</div>
+                </div>
+              ` : ''}
+            </div>
           </div>
         `).join('')}
       </div>
     `;
 
     banner.onclick = (e) => {
+      const toggleBtn = e.target.closest('.error-toggle-btn');
+      if (toggleBtn) {
+        e.stopPropagation();
+        const item = toggleBtn.closest('.editor-error-item');
+        if (item) {
+          const detail = item.querySelector('.error-item-detail');
+          const toggleIcon = item.querySelector('.toggle-icon');
+          const toggleText = item.querySelector('.toggle-text');
+          const isHidden = detail.style.display === 'none';
+          if (isHidden) {
+            detail.style.display = 'block';
+            item.classList.add('is-expanded');
+            if (toggleIcon) toggleIcon.textContent = '△';
+            if (toggleText) toggleText.textContent = '閉じる';
+          } else {
+            detail.style.display = 'none';
+            item.classList.remove('is-expanded');
+            if (toggleIcon) toggleIcon.textContent = '▽';
+            if (toggleText) toggleText.textContent = '詳細';
+          }
+        }
+        return;
+      }
+
       const item = e.target.closest('.editor-error-item');
       if (item) {
         const lineNo = parseInt(item.getAttribute('data-line'), 10);
-        this.jumpToLine(lineNo);
+        if (!isNaN(lineNo)) {
+          this.jumpToLine(lineNo);
+        }
       }
     };
   }

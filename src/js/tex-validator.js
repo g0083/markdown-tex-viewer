@@ -74,7 +74,9 @@ export function validateTexSyntax(markdownText) {
       errors.push({
         type: 'katex_parse',
         message: friendlyMsg,
+        rawMessage: kErr.message || String(kErr),
         snippet: expr.length > 35 ? expr.substring(0, 35) + '...' : expr,
+        fullExpr: expr,
         line: lineNo
       });
     }
