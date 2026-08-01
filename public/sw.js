@@ -1,4 +1,4 @@
-const CACHE_NAME = 'md-tex-viewer-v1';
+const CACHE_NAME = 'md-tex-viewer-v2';
 
 const STATIC_ASSETS = [
   './',
@@ -48,7 +48,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+        if (networkResponse && networkResponse.status === 200) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseToCache);
