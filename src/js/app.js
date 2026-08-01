@@ -1,4 +1,3 @@
-import '../styles/main.css';
 import { Editor } from './editor.js';
 import { renderMarkdown, getPreviewRendererMode, setPreviewRendererMode } from './renderer.js';
 import { exportToPdf, getPdfRendererMode, setPdfRendererMode, exportTypstCode, exportToImage } from './pdf-exporter.js';
