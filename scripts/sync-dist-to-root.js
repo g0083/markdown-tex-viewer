@@ -27,6 +27,7 @@ function copyRecursiveSync(src, dest) {
 if (fs.existsSync(distDir)) {
   const items = fs.readdirSync(distDir);
   for (const item of items) {
+    if (item === 'index.html') continue;
     const srcPath = path.join(distDir, item);
     const destPath = path.join(rootDir, item);
     copyRecursiveSync(srcPath, destPath);
