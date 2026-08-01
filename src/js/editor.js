@@ -534,35 +534,39 @@ export class Editor {
     `;
 
     banner.onclick = (e) => {
-      const toggleBtn = e.target.closest('.error-toggle-btn');
-      if (toggleBtn) {
+      // Click on line number tag -> Jump to line
+      const lineBtn = e.target.closest('.error-item-line');
+      if (lineBtn) {
         e.stopPropagation();
-        const item = toggleBtn.closest('.editor-error-item');
+        const item = lineBtn.closest('.editor-error-item');
         if (item) {
-          const detail = item.querySelector('.error-item-detail');
-          const toggleIcon = item.querySelector('.toggle-icon');
-          const toggleText = item.querySelector('.toggle-text');
-          const isHidden = detail.style.display === 'none';
-          if (isHidden) {
-            detail.style.display = 'block';
-            item.classList.add('is-expanded');
-            if (toggleIcon) toggleIcon.textContent = '△';
-            if (toggleText) toggleText.textContent = '閉じる';
-          } else {
-            detail.style.display = 'none';
-            item.classList.remove('is-expanded');
-            if (toggleIcon) toggleIcon.textContent = '▽';
-            if (toggleText) toggleText.textContent = '詳細';
+          const lineNo = parseInt(item.getAttribute('data-line'), 10);
+          if (!isNaN(lineNo)) {
+            this.jumpToLine(lineNo);
           }
         }
         return;
       }
 
+      // Click anywhere else on error item -> Toggle expansion
       const item = e.target.closest('.editor-error-item');
       if (item) {
-        const lineNo = parseInt(item.getAttribute('data-line'), 10);
-        if (!isNaN(lineNo)) {
-          this.jumpToLine(lineNo);
+        const detail = item.querySelector('.error-item-detail');
+        const toggleIcon = item.querySelector('.toggle-icon');
+        const toggleText = item.querySelector('.toggle-text');
+        if (detail) {
+          const isHidden = detail.style.display === 'none';
+          if (isHidden) {
+            detail.style.display = 'block';
+            item.classList.add('is-expanded');
+            if (toggleIcon) toggleIcon.textContent = '▲';
+            if (toggleText) toggleText.textContent = '閉じる';
+          } else {
+            detail.style.display = 'none';
+            item.classList.remove('is-expanded');
+            if (toggleIcon) toggleIcon.textContent = '▼';
+            if (toggleText) toggleText.textContent = '詳細';
+          }
         }
       }
     };
