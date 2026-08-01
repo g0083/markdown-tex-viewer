@@ -1,4 +1,4 @@
-const CACHE_NAME = 'md-tex-viewer-v3';
+const CACHE_NAME = 'md-tex-viewer-v4';
 
 const STATIC_ASSETS = [
   './',
