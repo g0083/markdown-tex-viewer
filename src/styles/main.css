@@ -2169,15 +2169,53 @@ select.text-input-field option {
   font-size: 0.78rem;
   color: var(--text-primary);
   display: none;
+  max-height: 45vh;
+  overflow-y: auto;
+  transition: padding 0.15s ease;
+}
+
+.editor-error-banner.is-minimized {
+  padding: 4px 12px;
 }
 
 .editor-error-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   font-weight: 700;
   color: var(--danger-color);
   margin-bottom: 4px;
+}
+
+.editor-error-banner.is-minimized .editor-error-header {
+  margin-bottom: 0;
+}
+
+.error-header-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.banner-minimize-btn {
+  background: rgba(239, 68, 68, 0.25);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.5);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+
+.banner-minimize-btn:hover {
+  background: rgba(239, 68, 68, 0.45);
+  color: #ffffff;
 }
 
 .editor-error-items {

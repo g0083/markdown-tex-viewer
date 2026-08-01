@@ -27,6 +27,7 @@ export class Editor {
     // Syntax Errors for Line Highlighting
     this.errors = [];
     this.texValidationTimer = null;
+    this.isErrorBannerMinimized = false;
 
     this.initListeners();
     this.updateLineNumbers();
@@ -498,12 +499,23 @@ export class Editor {
     }
 
     banner.style.display = 'block';
+    if (this.isErrorBannerMinimized) {
+      banner.classList.add('is-minimized');
+    } else {
+      banner.classList.remove('is-minimized');
+    }
+
     banner.innerHTML = `
       <div class="editor-error-header">
-        <span class="error-badge-icon">⚠️</span>
-        <span class="error-badge-title">TeX 構文エラー (${errors.length}件)</span>
+        <div class="error-header-title" title="クリックでバナーを切り替え">
+          <span class="error-badge-icon">⚠️</span>
+          <span class="error-badge-title">TeX 構文エラー (${errors.length}件)</span>
+        </div>
+        <button type="button" class="banner-minimize-btn" title="${this.isErrorBannerMinimized ? '一覧を展開' : 'バナーを畳む'}">
+          ${this.isErrorBannerMinimized ? '展開 ＋' : '畳む ─'}
+        </button>
       </div>
-      <div class="editor-error-items">
+      <div class="editor-error-items" style="${this.isErrorBannerMinimized ? 'display: none;' : ''}">
         ${errors.map((err, idx) => `
           <div class="editor-error-item" data-line="${err.line}" data-index="${idx}">
             <div class="editor-error-item-main">
@@ -534,16 +546,37 @@ export class Editor {
     `;
 
     banner.onclick = (e) => {
+      // 1. Minimize / expand banner toggle
+      const minimizeBtn = e.target.closest('.banner-minimize-btn') || e.target.closest('.error-header-title');
+      if (minimizeBtn) {
+        e.stopPropagation();
+        this.isErrorBannerMinimized = !this.isErrorBannerMinimized;
+        if (this.isErrorBannerMinimized) {
+          banner.classList.add('is-minimized');
+        } else {
+          banner.classList.remove('is-minimized');
+        }
+        const items = banner.querySelector('.editor-error-items');
+        const minBtn = banner.querySelector('.banner-minimize-btn');
+        if (items) {
+          items.style.display = this.isErrorBannerMinimized ? 'none' : 'flex';
+        }
+        if (minBtn) {
+          minBtn.textContent = this.isErrorBannerMinimized ? '展開 ＋' : '畳む ─';
+          minBtn.title = this.isErrorBannerMinimized ? '一覧を展開' : 'バナーを畳む';
+        }
+        return;
+      }
+
+      // 2. Jump & highlight target line + toggle item formula detail
       const item = e.target.closest('.editor-error-item');
       if (!item) return;
 
-      // 1. Jump & highlight target line
       const lineNo = parseInt(item.getAttribute('data-line'), 10);
       if (!isNaN(lineNo)) {
         this.jumpToLine(lineNo);
       }
 
-      // 2. Toggle detailed formula expression view
       const detail = item.querySelector('.error-item-detail');
       const toggleIcon = item.querySelector('.toggle-icon');
       const toggleText = item.querySelector('.toggle-text');
