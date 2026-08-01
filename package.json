@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node tests/test-typst.js",
+    "deploy:web": "npm run build && git add . && git commit -m \"Update compiled web build\" && git push origin main",
     "cap:add": "cap add android",
     "cap:sync": "cap sync android",
     "cap:open": "cap open android"
