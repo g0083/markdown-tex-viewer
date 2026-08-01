@@ -15,9 +15,6 @@ coverage
 # Dependency directories
 node_modules/
 
-# Production build outputs
-dist/
-
 # Capacitor & Android builds
 android/app/build/
 android/.gradle/
