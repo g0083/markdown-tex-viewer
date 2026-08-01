@@ -1,7 +1,7 @@
 # Markdown TeX Viewer 📄✨
 
 > **Markdown TeX Viewer** は、Markdown 執筆および TeX / LaTeX 数式のリアルタイム表示、Typst WebAssembly による高精度ベクター PDF 出力を実現するクロスプラットフォーム（Web PWA / Android）高性能エディタです。
-
+webアプリ版へ今すぐアクセス！https://markdown-tex-viewer.pages.dev
 ---
 
 ## 🌟 主な機能 (Features)
@@ -60,17 +60,6 @@ npx cap sync android
 cd android
 .\gradlew.bat assembleDebug
 ```
-
----
-
-## ☁️ Cloudflare Pages デプロイ設定
-
-Cloudflare Pages の GitHub 連携を使用する場合の推奨設定：
-
-- **Framework preset**: `Vite`
-- **Build command**: `npm run build`
-- **Build output directory**: `dist`
-- **Environment variables**: 不要
 
 ---
 
