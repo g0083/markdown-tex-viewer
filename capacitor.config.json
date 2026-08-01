@@ -1,0 +1,8 @@
+{
+  "appId": "com.mdviewer.app",
+  "appName": "MD Tex Viewer",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
