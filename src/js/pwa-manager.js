@@ -12,7 +12,14 @@ export function isIOS() {
 }
 
 export function isNativeApp() {
-  return typeof window !== 'undefined' && (window.Capacitor !== undefined || !!window.Capacitor?.isNativePlatform?.());
+  if (typeof window === 'undefined' || !window.Capacitor) return false;
+  if (typeof window.Capacitor.isNativePlatform === 'function') {
+    return window.Capacitor.isNativePlatform();
+  }
+  if (typeof window.Capacitor.getPlatform === 'function') {
+    return window.Capacitor.getPlatform() !== 'web';
+  }
+  return false;
 }
 
 export function isStandalone() {
@@ -30,6 +37,8 @@ export class PwaManager {
   init() {
     this.registerServiceWorker();
     this.listenInstallPrompt();
+    // Show PWA install button by default in Web browser (non-native, non-standalone)
+    this.toggleInstallButtons(true);
   }
 
   registerServiceWorker() {
