@@ -1,4 +1,4 @@
-const CACHE_NAME = 'md-tex-viewer-v7';
+const CACHE_NAME = 'md-tex-viewer-v8';
 
 const STATIC_ASSETS = [
   './',
@@ -35,19 +35,25 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch Event - Stale-While-Revalidate strategy for static resources
+// Fetch Event - Network-First for HTML/document, Stale-While-Revalidate for static assets
 self.addEventListener('fetch', (event) => {
   // Only intercept GET requests
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
 
-  // Skip cross-origin or chrome-extension requests if needed
+  // Skip cross-origin or non-http requests
   if (!url.protocol.startsWith('http')) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request).then((networkResponse) => {
+  const isHtmlRequest = event.request.mode === 'navigate' || 
+                        url.pathname.endsWith('.html') || 
+                        url.pathname === '/' || 
+                        url.pathname.endsWith('/');
+
+  if (isHtmlRequest) {
+    // --- Network-First Strategy for HTML document (Ensures CSS/JS hashed paths are always fresh) ---
+    event.respondWith(
+      fetch(event.request).then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
@@ -55,14 +61,34 @@ self.addEventListener('fetch', (event) => {
           });
         }
         return networkResponse;
-      }).catch((err) => {
-        console.log('[Service Worker] Fetch failed, fallback to cache:', err);
-        return cachedResponse;
-      });
+      }).catch(() => {
+        console.log('[Service Worker] Network failed for HTML, falling back to cache');
+        return caches.match(event.request).then((cachedResponse) => {
+          return cachedResponse || caches.match('./index.html');
+        });
+      })
+    );
+  } else {
+    // --- Stale-While-Revalidate Strategy for static assets (js, css, images, fonts) ---
+    event.respondWith(
+      caches.match(event.request).then((cachedResponse) => {
+        const fetchPromise = fetch(event.request).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return networkResponse;
+        }).catch((err) => {
+          console.log('[Service Worker] Fetch failed for asset:', err);
+          return cachedResponse;
+        });
 
-      return cachedResponse || fetchPromise;
-    })
-  );
+        return cachedResponse || fetchPromise;
+      })
+    );
+  }
 });
 
 // Message Listener for SW Skip Waiting (Update trigger)
