@@ -11,8 +11,13 @@ export function isIOS() {
   return isIPhone || isIPad;
 }
 
+export function isNativeApp() {
+  return typeof window !== 'undefined' && (window.Capacitor !== undefined || !!window.Capacitor?.isNativePlatform?.());
+}
+
 export function isStandalone() {
-  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+  return isNativeApp() ||
+         (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
          window.navigator.standalone === true;
 }
 
@@ -28,6 +33,11 @@ export class PwaManager {
   }
 
   registerServiceWorker() {
+    if (isNativeApp()) {
+      console.log('[PWA] Running inside Capacitor native app. Skipping Service Worker.');
+      return;
+    }
+
     if (!('serviceWorker' in navigator)) {
       console.log('[PWA] Service Worker not supported in this browser.');
       return;
@@ -126,10 +136,10 @@ export class PwaManager {
   toggleInstallButtons(show) {
     const btns = document.querySelectorAll('.btn-pwa-install');
     btns.forEach((btn) => {
-      if (show && !isStandalone()) {
-        btn.style.display = 'inline-flex';
-      } else if (isStandalone()) {
+      if (isNativeApp() || isStandalone()) {
         btn.style.display = 'none';
+      } else if (show) {
+        btn.style.display = 'inline-flex';
       }
     });
   }
