@@ -56,6 +56,9 @@ export class PwaManager {
       navigator.serviceWorker.register('./sw.js').then((registration) => {
         console.log('[PWA] Service Worker registered with scope:', registration.scope);
 
+        // Force SW to check for updates immediately
+        registration.update();
+
         // Check if there is already a worker waiting
         if (registration.waiting) {
           this.handleUpdate(registration.waiting);
