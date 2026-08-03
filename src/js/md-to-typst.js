@@ -197,7 +197,10 @@ export function convertTexToTypstMath(tex) {
     return `"${jpText}"`;
   });
 
-  // 8. クォート内の文字列を保護しながら、クォート外の複数文字アルファベット（例: mc, nt, dx 等）を安全クォート化
+  // 8. 数字の直後にアルファベットが接合して invalid number suffix (例: 21a21, 2a) になるのを防止
+  typst = typst.replace(/([0-9]+)\s*"([a-zA-Z]+[0-9]*)"/g, '$1 $2');
+
+  // 9. クォート内の文字列を保護しながら、クォート外の複数文字アルファベット（例: mc, nt, dx 等）を安全クォート化
   typst = typst.replace(/"[^"]*"|\b([a-zA-Z]{2,})\b/g, (match, word) => {
     if (!word) return match;
     if (TYPST_MATH_KEYWORDS.has(word) || word.startsWith('integral')) {

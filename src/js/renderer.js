@@ -227,46 +227,56 @@ export async function renderTypstMarkdown(markdown, container) {
   const typstCode = mdToTypst(markdown, { theme, mathBlockFrame, mermaidSvgMap });
   currentTypstCode = typstCode;
 
+  // 3. Typst (Wasm) レンダリング。全体試行に失敗した場合はブロック単位部分レンダリングへ切り替え
   try {
-    // 3. Typst.ts (Wasm) で SVG レンダリング
     const svgHtml = await renderTypstToSvg(typstCode);
-    
-    // 4. プレビューコンテナに Typst レンダリング結果を出力
     container.innerHTML = `<div class="typst-rendered-preview">${svgHtml}</div>`;
+  } catch (fullError) {
+    console.warn('[Renderer] Full document Typst compile failed, activating block-by-block resilient rendering:', fullError);
+    
+    // Markdown を段落・見出し・ブロック単位に分割して個別に安全レンダリング
+    const rawBlocks = markdown.split(/\n\s*\n+/);
+    const renderedHtmlParts = [];
 
-    // 5. ピンチズーム＆スワイプパンコントローラーをアタッチ (ズーム状態を維持)
-    const previewTarget = container.querySelector('.typst-rendered-preview');
-    if (previewTarget) {
-      if (!pinchZoomController) {
-        pinchZoomController = new PinchZoomController(container, previewTarget);
-      } else {
-        pinchZoomController.setTarget(previewTarget, true);
+    for (let i = 0; i < rawBlocks.length; i++) {
+      const blockText = rawBlocks[i].trim();
+      if (!blockText) continue;
+
+      try {
+        const blockTypst = mdToTypst(blockText, { theme, mathBlockFrame, mermaidSvgMap });
+        const blockSvg = await renderTypstToSvg(blockTypst);
+        renderedHtmlParts.push(`<div class="typst-rendered-block">${blockSvg}</div>`);
+      } catch (blockErr) {
+        let errDetail = '';
+        if (Array.isArray(blockErr)) {
+          errDetail = blockErr.map(e => e.message || JSON.stringify(e)).join('; ');
+        } else {
+          errDetail = blockErr.message || String(blockErr);
+        }
+        renderedHtmlParts.push(`
+          <div class="typst-block-error" style="margin: 12px 0; padding: 10px 14px; background: rgba(239, 68, 68, 0.1); border-left: 4px solid #ef4444; border-radius: 4px;">
+            <div style="font-weight: bold; color: #ef4444; font-size: 13px; margin-bottom: 4px;">⚠️ この箇所の数式・構文にエラーがあります（このブロックのみスキップ中）</div>
+            <div style="font-size: 11px; opacity: 0.85; margin-bottom: 6px;">${escapeHtml(errDetail)}</div>
+            <pre style="margin: 0; font-size: 11px; opacity: 0.7; overflow-x: auto; font-family: monospace;">${escapeHtml(blockText)}</pre>
+          </div>
+        `);
       }
     }
 
-    updatePaneBadge();
-  } catch (error) {
-    console.error('[Renderer] Typst render error:', error);
-    let errorMsg = '';
-    if (Array.isArray(error)) {
-      errorMsg = error.map(d => `• ${d.message || JSON.stringify(d)}`).join('\n');
-    } else if (typeof error === 'object' && error !== null) {
-      errorMsg = error.message || JSON.stringify(error);
-    } else {
-      errorMsg = String(error);
-    }
-
-    container.innerHTML = `
-      <div class="render-error">
-        <h3>Typst レンダリングエラー</h3>
-        <pre style="white-space: pre-wrap; word-break: break-word;">${escapeHtml(errorMsg)}</pre>
-        <details style="margin-top: 8px;">
-          <summary style="cursor: pointer; color: #94a3b8;">生成された Typst コードを表示</summary>
-          <pre style="margin-top: 4px; font-size: 11px; max-height: 250px; overflow: auto;">${escapeHtml(typstCode)}</pre>
-        </details>
-      </div>
-    `;
+    container.innerHTML = `<div class="typst-rendered-preview">${renderedHtmlParts.join('')}</div>`;
   }
+
+  // 4. ピンチズーム＆スワイプパンコントローラーをアタッチ (ズーム状態を維持)
+  const previewTarget = container.querySelector('.typst-rendered-preview');
+  if (previewTarget) {
+    if (!pinchZoomController) {
+      pinchZoomController = new PinchZoomController(container, previewTarget);
+    } else {
+      pinchZoomController.setTarget(previewTarget, true);
+    }
+  }
+
+  updatePaneBadge();
 }
 
 /**
