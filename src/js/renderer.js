@@ -171,7 +171,13 @@ export async function generateMermaidSvgMap(markdown, theme = null) {
       startOnLoad: false,
       theme: theme.isDark ? 'dark' : 'default',
       securityLevel: 'loose',
-      fontFamily: 'sans-serif'
+      fontFamily: 'sans-serif',
+      htmlLabels: false,
+      flowchart: { htmlLabels: false },
+      sequence: { htmlLabels: false },
+      gantt: { htmlLabels: false },
+      class: { htmlLabels: false },
+      state: { htmlLabels: false }
     });
 
     for (const mToken of mermaidTokens) {
