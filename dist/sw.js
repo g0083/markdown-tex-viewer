@@ -1,11 +1,11 @@
-const CACHE_NAME = 'md-tex-viewer-v10';
+const CACHE_NAME = 'md-tex-viewer-v11';
 
 const STATIC_ASSETS = [
-  './',
-  './index.html',
-  './manifest.webmanifest',
-  './icon-192.png',
-  './icon-512.png'
+  '/',
+  '/index.html',
+  '/manifest.webmanifest',
+  '/icon-192.png',
+  '/icon-512.png'
 ];
 
 // Install Event - Pre-cache core shell & skip waiting immediately
@@ -41,13 +41,22 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  const url = new URL(event.request.url);
+  let requestUrl = event.request.url;
+
+  // Fix double assets path if any legacy request triggers it
+  if (requestUrl.includes('/assets/assets/')) {
+    requestUrl = requestUrl.replace('/assets/assets/', '/assets/');
+  }
+
+  const url = new URL(requestUrl);
   if (!url.protocol.startsWith('http')) return;
 
   const isHtml = event.request.mode === 'navigate' || 
                  url.pathname.endsWith('.html') || 
                  url.pathname === '/' || 
-                 url.pathname.endsWith('/');
+                 url.pathname.endsWith('/') ||
+                 url.pathname.endsWith('/assets') ||
+                 url.pathname.endsWith('/assets/');
 
   if (isHtml) {
     // HTML Documents: Always Network-First (Ensures HTML has latest hashed CSS/JS links)
@@ -63,20 +72,22 @@ self.addEventListener('fetch', (event) => {
       }).catch(async () => {
         console.log('[Service Worker] Network offline for HTML, using cached index.html');
         const cached = await caches.match(event.request);
-        return cached || caches.match('./index.html') || caches.match('/');
+        return cached || caches.match('/index.html') || caches.match('/');
       })
     );
   } else {
     // Static Assets (CSS, JS, Fonts, Images): Cache-First with Network Fallback & Auto-Cache
+    const targetRequest = (requestUrl !== event.request.url) ? new Request(requestUrl) : event.request;
+
     event.respondWith(
-      caches.match(event.request).then((cachedResponse) => {
+      caches.match(targetRequest).then((cachedResponse) => {
         if (cachedResponse) {
           // Return cached asset immediately, update cache in background
-          fetch(event.request).then((networkResponse) => {
+          fetch(targetRequest).then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
               const responseToCache = networkResponse.clone();
               caches.open(CACHE_NAME).then((cache) => {
-                cache.put(event.request, responseToCache);
+                cache.put(targetRequest, responseToCache);
               });
             }
           }).catch(() => {/* Ignore background update failures */});
@@ -85,16 +96,16 @@ self.addEventListener('fetch', (event) => {
         }
 
         // If not in cache, fetch from network and cache it
-        return fetch(event.request).then((networkResponse) => {
+        return fetch(targetRequest).then((networkResponse) => {
           if (networkResponse && networkResponse.status === 200) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseToCache);
+              cache.put(targetRequest, responseToCache);
             });
           }
           return networkResponse;
         }).catch((err) => {
-          console.warn('[Service Worker] Asset fetch failed:', event.request.url, err);
+          console.warn('[Service Worker] Asset fetch failed:', targetRequest.url, err);
           return new Response('', { status: 404, statusText: 'Asset Not Found' });
         });
       })
