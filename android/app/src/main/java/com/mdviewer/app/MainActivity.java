@@ -35,6 +35,8 @@ public class MainActivity extends BridgeActivity {
     private ActivityResultLauncher<Intent> createDocumentLauncher;
     private String pendingPdfBase64 = null;
     private String pendingPdfFilename = "document.pdf";
+    private String pendingOpenedTitle = null;
+    private String pendingOpenedContent = null;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -77,6 +79,98 @@ public class MainActivity extends BridgeActivity {
                 new AndroidPdfInterface(this), "AndroidPdf"
             );
         }
+
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        Uri uri = intent.getData();
+        if ((Intent.ACTION_VIEW.equals(action) || Intent.ACTION_EDIT.equals(action)) && uri != null) {
+            processOpenedUri(uri);
+        }
+    }
+
+    private void processOpenedUri(Uri uri) {
+        try {
+            String filename = getFileNameFromUri(uri);
+            String content = readTextFromUri(uri);
+            if (content != null) {
+                this.pendingOpenedTitle = filename;
+                this.pendingOpenedContent = content;
+                notifyJsOpenedFile(filename, content);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private String getFileNameFromUri(Uri uri) {
+        String result = null;
+        if ("content".equals(uri.getScheme())) {
+            try (android.database.Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                    if (nameIndex != -1) {
+                        result = cursor.getString(nameIndex);
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+        if (result == null) {
+            result = uri.getLastPathSegment();
+        }
+        if (result == null || result.trim().isEmpty()) {
+            result = "Opened_Document.md";
+        }
+        if (!result.toLowerCase().endsWith(".md") && !result.toLowerCase().endsWith(".markdown") && !result.contains(".")) {
+            result = result + ".md";
+        }
+        return result;
+    }
+
+    private String readTextFromUri(Uri uri) {
+        try (java.io.InputStream inputStream = getContentResolver().openInputStream(uri);
+             java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(inputStream, java.nio.charset.StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append("\n");
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
+
+    private void notifyJsOpenedFile(final String title, final String content) {
+        runOnUiThread(() -> {
+            if (bridge != null && bridge.getWebView() != null) {
+                try {
+                    org.json.JSONObject obj = new org.json.JSONObject();
+                    obj.put("title", title);
+                    obj.put("content", content);
+                    String jsonStr = org.json.JSONObject.quote(obj.toString());
+                    bridge.getWebView().evaluateJavascript(
+                        "if (window.onAndroidFileOpened) { window.onAndroidFileOpened(JSON.parse(" + jsonStr + ")); }",
+                        null
+                    );
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+        });
     }
 
     /**
@@ -213,6 +307,26 @@ public class MainActivity extends BridgeActivity {
 
         AndroidPdfInterface(Context c) {
             mContext = c;
+        }
+
+        /**
+         * アプリ起動時に Intent 経由で開かれた pending ファイル（タイトル・内容）を JSON で返す
+         */
+        @JavascriptInterface
+        public String getPendingOpenedFile() {
+            if (pendingOpenedContent != null) {
+                try {
+                    org.json.JSONObject obj = new org.json.JSONObject();
+                    obj.put("title", pendingOpenedTitle != null ? pendingOpenedTitle : "Opened_Document.md");
+                    obj.put("content", pendingOpenedContent);
+                    pendingOpenedContent = null;
+                    pendingOpenedTitle = null;
+                    return obj.toString();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+            }
+            return null;
         }
 
         /**

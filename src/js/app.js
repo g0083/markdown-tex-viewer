@@ -785,7 +785,50 @@ class MDTexViewerApp {
     });
   }
 
+  loadOpenedFile(title, content) {
+    if (content === undefined || content === null) return;
+    const docTitle = title || 'Opened_Document.md';
+    this.setDocumentTitle(docTitle);
+    this.editor.setValue(content);
+    localStorage.setItem('saved_md_content', content);
+    localStorage.setItem('saved_md_title', docTitle);
+    this.saveToRecentFiles(docTitle, content);
+    renderMarkdown(content, this.elements.previewContainer);
+    showToast(`${docTitle} を開きました`);
+  }
+
+  initAndroidFileOpenHandler() {
+    // Registered callback for hot launch (onNewIntent)
+    window.onAndroidFileOpened = (data) => {
+      if (data && data.content !== undefined) {
+        this.loadOpenedFile(data.title, data.content);
+      }
+    };
+
+    // Check cold launch pending file from native Android intent
+    if (window.AndroidPdf && typeof window.AndroidPdf.getPendingOpenedFile === 'function') {
+      try {
+        const pendingStr = window.AndroidPdf.getPendingOpenedFile();
+        if (pendingStr) {
+          const pending = JSON.parse(pendingStr);
+          if (pending && pending.content !== undefined) {
+            this.loadOpenedFile(pending.title, pending.content);
+            return true;
+          }
+        }
+      } catch (err) {
+        console.warn('[Android File Open] Failed to load pending opened file:', err);
+      }
+    }
+    return false;
+  }
+
   loadInitialContent() {
+    const openedFromIntent = this.initAndroidFileOpenHandler();
+    if (openedFromIntent) {
+      return;
+    }
+
     const savedContent = localStorage.getItem('saved_md_content');
     const savedTitle = localStorage.getItem('saved_md_title');
 
