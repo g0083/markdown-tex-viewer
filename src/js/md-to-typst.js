@@ -24,6 +24,13 @@ export function convertTexToTypstMath(tex) {
 
   let typst = tex;
 
+  // 0. 左上付き・左下付き文字 ({^B}\omega, {_A}\vec{x} 等) や {^1} の優先変換
+  typst = typst
+    .replace(/\{[\^]\s*([a-zA-Z0-9]+|\{[^}]+\})\}/g, '""^($1)')
+    .replace(/\{[_]\s*([a-zA-Z0-9]+|\{[^}]+\})\}/g, '""_($1)')
+    .replace(/\{[\^]\}/g, '""^()')
+    .replace(/\{[_]\}/g, '""_()');
+
   // 1. 行列・環境変換（改行 \\ の分割より前に優先実行）
   typst = typst
     .replace(/\\begin\{pmatrix\}([\s\S]*?)\\end\{pmatrix\}/g, (_, content) => {
@@ -175,10 +182,14 @@ export function convertTexToTypstMath(tex) {
   // 8. 残存する未変換の LaTeX コマンド（例: \foo）の安全除去
   typst = typst.replace(/\\[a-zA-Z]+/g, '');
 
-  // 9. 孤立した ^ や _ (前に文字やグループが無い場合) をガードして unexpected hat エラーをゼロ化
+  // 9. 残存する LaTeX グループ化波括弧 { } を Typst 安全な ( ) に置換 (エスケープ済 \{ や \} は保持)
   typst = typst
-    .replace(/(^|[\s(,;=])\^/g, '$1""^')
-    .replace(/(^|[\s(,;=])_/g, '$1""_');
+    .replace(/(^|[^\\])\{([^}]*)\}/g, '$1($2)');
+
+  // 10. 孤立した ^ や _ (前に文字やグループが無い場合) をガードして unexpected hat エラーを完全解決
+  typst = typst
+    .replace(/(^|[^a-zA-Z0-9)\]}"'\w])\^/g, '$1""^')
+    .replace(/(^|[^a-zA-Z0-9)\]}"'\w])_/g, '$1""_');
 
   // 7. 数式内の非ASCII日本語マルチバイト文字列 (例: "すべて" や "が左右対称" 等) を自動クォート保護
   typst = typst.replace(/"[^"]*"|([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]+)/g, (match, jpText) => {

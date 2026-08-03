@@ -247,13 +247,22 @@ export async function renderTypstMarkdown(markdown, container) {
     updatePaneBadge();
   } catch (error) {
     console.error('[Renderer] Typst render error:', error);
+    let errorMsg = '';
+    if (Array.isArray(error)) {
+      errorMsg = error.map(d => `• ${d.message || JSON.stringify(d)}`).join('\n');
+    } else if (typeof error === 'object' && error !== null) {
+      errorMsg = error.message || JSON.stringify(error);
+    } else {
+      errorMsg = String(error);
+    }
+
     container.innerHTML = `
       <div class="render-error">
         <h3>Typst レンダリングエラー</h3>
-        <pre>${escapeHtml(error.message || String(error))}</pre>
+        <pre style="white-space: pre-wrap; word-break: break-word;">${escapeHtml(errorMsg)}</pre>
         <details style="margin-top: 8px;">
-          <summary style="cursor: pointer; color: #94a3b8;">生成された Typst コード</summary>
-          <pre style="margin-top: 4px; font-size: 11px;">${escapeHtml(typstCode)}</pre>
+          <summary style="cursor: pointer; color: #94a3b8;">生成された Typst コードを表示</summary>
+          <pre style="margin-top: 4px; font-size: 11px; max-height: 250px; overflow: auto;">${escapeHtml(typstCode)}</pre>
         </details>
       </div>
     `;
