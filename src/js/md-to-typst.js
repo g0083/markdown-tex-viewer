@@ -53,7 +53,34 @@ export function convertTexToTypstMath(tex) {
     return ` ${normG}_${cleanSub} `;
   });
 
-  // 4. 一般的なLaTeXコマンドの置換
+  // 4. アクセント記号・装飾記号 (\hat{x}, \tilde{x}, \bar{x}, \vec{x}, \dot{x} 等)
+  typst = typst
+    .replace(/\\hat\{([^}]+)\}/g, 'hat($1)')
+    .replace(/\\hat\s*([a-zA-Z0-9])/g, 'hat($1)')
+    .replace(/\\tilde\{([^}]+)\}/g, 'tilde($1)')
+    .replace(/\\tilde\s*([a-zA-Z0-9])/g, 'tilde($1)')
+    .replace(/\\bar\{([^}]+)\}/g, 'overline($1)')
+    .replace(/\\overline\{([^}]+)\}/g, 'overline($1)')
+    .replace(/\\bar\s*([a-zA-Z0-9])/g, 'overline($1)')
+    .replace(/\\vec\{([^}]+)\}/g, 'vec($1)')
+    .replace(/\\vec\s*([a-zA-Z0-9])/g, 'vec($1)')
+    .replace(/\\dot\{([^}]+)\}/g, 'dot($1)')
+    .replace(/\\ddot\{([^}]+)\}/g, 'dot.double($1)');
+
+  // 5. 左右の自動サイジング括弧 (\left(, \right), \left\{, \right. 等)
+  typst = typst
+    .replace(/\\left\\\s*\{/g, '\\{')
+    .replace(/\\right\\\s*\}/g, '\\}')
+    .replace(/\\left\(/g, '(')
+    .replace(/\\right\)/g, ')')
+    .replace(/\\left\[/g, '[')
+    .replace(/\\right\]/g, ']')
+    .replace(/\\left\./g, '')
+    .replace(/\\right\./g, '')
+    .replace(/\\left\\/g, '')
+    .replace(/\\right\\/g, '');
+
+  // 6. 一般的なLaTeXコマンドの置換
   typst = typst
     // 書体
     .replace(/\\mathbf\{([^}]+)\}/g, 'bold($1)')
@@ -140,13 +167,18 @@ export function convertTexToTypstMath(tex) {
     .replace(/\\quad\b/g, ' ')
     .replace(/\\qquad\b/g, '  ');
 
-  // 5. 改行記号 `\\` や `&=` などの整列記号
+  // 7. 改行記号 `\\` や `&=` などの整列記号
   typst = typst
     .replace(/\\\\/g, ' \n ')
     .replace(/&=/g, ' = ');
 
-  // 6. 残存する未変換の LaTeX コマンド（例: \foo）の安全除去
+  // 8. 残存する未変換の LaTeX コマンド（例: \foo）の安全除去
   typst = typst.replace(/\\[a-zA-Z]+/g, '');
+
+  // 9. 孤立した ^ や _ (前に文字やグループが無い場合) をガードして unexpected hat エラーをゼロ化
+  typst = typst
+    .replace(/(^|[\s(,;=])\^/g, '$1""^')
+    .replace(/(^|[\s(,;=])_/g, '$1""_');
 
   // 7. 数式内の非ASCII日本語マルチバイト文字列 (例: "すべて" や "が左右対称" 等) を自動クォート保護
   typst = typst.replace(/"[^"]*"|([\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]+)/g, (match, jpText) => {
