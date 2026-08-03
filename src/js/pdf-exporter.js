@@ -1,6 +1,7 @@
 import katexCss from 'katex/dist/katex.min.css?inline';
 import { compileTypstToPdf } from './typst-compiler.js';
 import { mdToTypst } from './md-to-typst.js';
+import { generateMermaidSvgMap } from './renderer.js';
 import { getActiveTheme, getMathBlockFrame } from './themes.js';
 import { showToast } from './app.js';
 import { Capacitor } from '@capacitor/core';
@@ -59,7 +60,8 @@ export async function exportToPdf(filename = 'document.pdf', mode = 'save', targ
     if (markdownText && markdownText.trim()) {
       const theme = getActiveTheme();
       const mathBlockFrame = getMathBlockFrame();
-      typstCode = mdToTypst(markdownText, { theme, mathBlockFrame });
+      const mermaidSvgMap = await generateMermaidSvgMap(markdownText, theme);
+      typstCode = mdToTypst(markdownText, { theme, mathBlockFrame, mermaidSvgMap });
     }
 
     if (!typstCode || !typstCode.trim()) {
@@ -538,7 +540,8 @@ export async function exportTypstCode(filename = 'document.typ', mode = 'save', 
   if (markdownText && markdownText.trim()) {
     const theme = getActiveTheme();
     const mathBlockFrame = getMathBlockFrame();
-    typstCode = mdToTypst(markdownText, { theme, mathBlockFrame });
+    const mermaidSvgMap = await generateMermaidSvgMap(markdownText, theme);
+    typstCode = mdToTypst(markdownText, { theme, mathBlockFrame, mermaidSvgMap });
   }
 
   if (!typstCode || !typstCode.trim()) {

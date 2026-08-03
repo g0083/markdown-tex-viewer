@@ -157,13 +157,11 @@ function sanitizeMermaidSyntax(code) {
 }
 
 /**
- * Typst (Wasm/SVG) でプレビューに描画
+/**
+ * Markdown内のMermaidコードブロックを検索し、事前にSVGマップを生成する
  */
-export async function renderTypstMarkdown(markdown, container) {
-  const theme = getActiveTheme();
-  const mathBlockFrame = getMathBlockFrame();
-
-  // 1. Mermaid コードブロックを並行処理で直前に SVG へ事前レンダリング
+export async function generateMermaidSvgMap(markdown, theme = null) {
+  if (!theme) theme = getActiveTheme();
   const tokens = lexer(markdown);
   const mermaidTokens = tokens.filter(t => t.type === 'code' && t.lang === 'mermaid');
   const mermaidSvgMap = new Map();
@@ -182,7 +180,6 @@ export async function renderTypstMarkdown(markdown, container) {
         try {
           const sanitized = sanitizeMermaidSyntax(rawCode);
           const id = `mermaid-svg-${Date.now()}-${++mermaidCounter}`;
-          // Use a temporary container to prevent Mermaid v11 from injecting into body
           const tempContainer = document.createElement('div');
           tempContainer.style.visibility = 'hidden';
           tempContainer.style.position = 'absolute';
@@ -191,7 +188,9 @@ export async function renderTypstMarkdown(markdown, container) {
           try {
             renderResult = await mermaid.render(id, sanitized, tempContainer);
           } finally {
-            document.body.removeChild(tempContainer);
+            if (tempContainer.parentNode) {
+              document.body.removeChild(tempContainer);
+            }
           }
           const mermaidSvg = renderResult?.svg || '';
           if (mermaidSvg) {
@@ -204,6 +203,19 @@ export async function renderTypstMarkdown(markdown, container) {
       }
     }
   }
+
+  return mermaidSvgMap;
+}
+
+/**
+ * Typst (Wasm/SVG) でプレビューに描画
+ */
+export async function renderTypstMarkdown(markdown, container) {
+  const theme = getActiveTheme();
+  const mathBlockFrame = getMathBlockFrame();
+
+  // 1. Mermaid コードブロックを並行処理で直前に SVG へ事前レンダリング
+  const mermaidSvgMap = await generateMermaidSvgMap(markdown, theme);
 
   // 2. Markdown を Typst 構文へ変換 (アクティブテーマ & 数式枠設定同梱)
   const typstCode = mdToTypst(markdown, { theme, mathBlockFrame, mermaidSvgMap });
