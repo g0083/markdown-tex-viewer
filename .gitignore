@@ -12,6 +12,9 @@ pids
 # Directory for instrumented code leveraged by Istanbul
 coverage
 
+# Build outputs
+dist/
+
 # Dependency directories
 node_modules/
 

@@ -8,7 +8,7 @@
     "build": "node scripts/prepare-build.js && vite build && node scripts/sync-dist-to-root.js",
     "preview": "vite preview",
     "test": "node tests/test-typst.js",
-    "deploy:web": "npm run build; git add .; git commit -m \"Update compiled web build\"; git push origin main",
+    "deploy:web": "npm run build && git add . && git commit -m \"Update compiled web build\" && git push origin main",
     "cap:add": "cap add android",
     "cap:sync": "cap sync android",
     "cap:open": "cap open android"
@@ -21,9 +21,9 @@
     "@myriaddreamin/typst-ts-renderer": "^0.7.0",
     "@myriaddreamin/typst-ts-web-compiler": "^0.7.0",
     "@myriaddreamin/typst.ts": "^0.7.0",
-    "html2pdf.js": "^0.10.3",
+    "dompurify": "^3.5.1",
+    "html2canvas": "^1.4.1",
     "katex": "^0.16.21",
-    "lucide": "^0.479.0",
     "marked": "^15.0.7",
     "mermaid": "^11.4.1",
     "prismjs": "^1.29.0"

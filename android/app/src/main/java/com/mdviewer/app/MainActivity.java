@@ -12,10 +12,17 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintJob;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
-import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -25,23 +32,34 @@ import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends BridgeActivity {
 
     private ActivityResultLauncher<Intent> createDocumentLauncher;
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
     private String pendingPdfBase64 = null;
     private String pendingPdfFilename = "document.pdf";
-    private String pendingOpenedTitle = null;
-    private String pendingOpenedContent = null;
+    private volatile String pendingOpenedTitle = null;
+    private volatile String pendingOpenedContent = null;
+    private WebView activePrintWebView = null;
+    private Runnable activePrintMonitorRunnable = null;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         setTheme(R.style.AppTheme_NoActionBar);
-        
+
         // Register result launcher BEFORE super.onCreate
         createDocumentLauncher = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(),
@@ -70,9 +88,6 @@ public class MainActivity extends BridgeActivity {
 
         if (this.bridge != null && this.bridge.getWebView() != null) {
             this.bridge.getWebView().setBackgroundColor(Color.parseColor("#0f172a"));
-            // Force WebView to clear disk cache on launch
-            this.bridge.getWebView().clearCache(true);
-            this.bridge.getWebView().getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
 
             // Expose AndroidPdf JS interface (SAF & MediaStore based)
             this.bridge.getWebView().addJavascriptInterface(
@@ -81,6 +96,25 @@ public class MainActivity extends BridgeActivity {
         }
 
         handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    public void onDestroy() {
+        cleanupActivePrintWebView();
+        ioExecutor.shutdownNow();
+        super.onDestroy();
+    }
+
+    private void cleanupActivePrintWebView() {
+        if (activePrintMonitorRunnable != null) {
+            mainHandler.removeCallbacks(activePrintMonitorRunnable);
+            activePrintMonitorRunnable = null;
+        }
+        if (activePrintWebView != null) {
+            activePrintWebView.stopLoading();
+            activePrintWebView.destroy();
+            activePrintWebView = null;
+        }
     }
 
     @Override
@@ -99,18 +133,20 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void processOpenedUri(Uri uri) {
-        try {
-            String filename = getFileNameFromUri(uri);
-            String content = readTextFromUri(uri);
-            if (content != null) {
-                this.pendingOpenedTitle = filename;
-                this.pendingOpenedContent = content;
-                notifyJsOpenedFile(filename, content);
+    private void processOpenedUri(final Uri uri) {
+        ioExecutor.execute(() -> {
+            try {
+                String filename = getFileNameFromUri(uri);
+                String content = readTextFromUri(uri);
+                if (content != null) {
+                    this.pendingOpenedTitle = filename;
+                    this.pendingOpenedContent = content;
+                    notifyJsOpenedFile(filename, content);
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
             }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        });
     }
 
     private String getFileNameFromUri(Uri uri) {
@@ -140,14 +176,18 @@ public class MainActivity extends BridgeActivity {
     }
 
     private String readTextFromUri(Uri uri) {
-        try (java.io.InputStream inputStream = getContentResolver().openInputStream(uri);
-             java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(inputStream, java.nio.charset.StandardCharsets.UTF_8))) {
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append("\n");
+        try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
+            if (inputStream == null) {
+                return null;
             }
-            return sb.toString();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line).append("\n");
+                }
+                return sb.toString();
+            }
         } catch (Exception e) {
             e.printStackTrace();
             return null;
@@ -179,14 +219,14 @@ public class MainActivity extends BridgeActivity {
     private boolean writePdfToUri(Uri uri, String base64Data) {
         try {
             byte[] pdfBytes = Base64.decode(base64Data, Base64.DEFAULT);
-            OutputStream out = getContentResolver().openOutputStream(uri);
-            if (out != null) {
-                out.write(pdfBytes);
-                out.flush();
-                out.close();
-                return true;
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out != null) {
+                    out.write(pdfBytes);
+                    out.flush();
+                    return true;
+                }
             }
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             e.printStackTrace();
         }
         return false;
@@ -223,8 +263,8 @@ public class MainActivity extends BridgeActivity {
         if (filename == null || filename.trim().isEmpty()) return "document.pdf";
         String name = filename.trim();
         String lower = name.toLowerCase();
-        if (lower.endsWith(".pdf") || lower.endsWith(".png") || lower.endsWith(".jpg") || 
-            lower.endsWith(".jpeg") || lower.endsWith(".svg") || lower.endsWith(".typ") || 
+        if (lower.endsWith(".pdf") || lower.endsWith(".png") || lower.endsWith(".jpg") ||
+            lower.endsWith(".jpeg") || lower.endsWith(".svg") || lower.endsWith(".typ") ||
             lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".html")) {
             return name;
         }
@@ -259,11 +299,11 @@ public class MainActivity extends BridgeActivity {
 
                 Uri uri = getContentResolver().insert(collection, values);
                 if (uri != null) {
-                    OutputStream out = getContentResolver().openOutputStream(uri);
-                    if (out != null) {
-                        out.write(fileBytes);
-                        out.flush();
-                        out.close();
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out != null) {
+                            out.write(fileBytes);
+                            out.flush();
+                        }
                     }
                     showToastFromNative(finalLabel + " フォルダに " + name + " を保存しました");
                     return;
@@ -276,10 +316,10 @@ public class MainActivity extends BridgeActivity {
                 targetDir.mkdirs();
             }
             File outFile = new File(targetDir, name);
-            FileOutputStream fos = new FileOutputStream(outFile);
-            fos.write(fileBytes);
-            fos.flush();
-            fos.close();
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(fileBytes);
+                fos.flush();
+            }
 
             // MediaScannerConnection に通知してダウンロードアプリ・ファイルマネージャーへ即時スキャン反映
             MediaScannerConnection.scanFile(
@@ -331,7 +371,6 @@ public class MainActivity extends BridgeActivity {
 
         /**
          * Android SAF システムファイルピッカー (ACTION_CREATE_DOCUMENT) を起動
-         * ユーザーが任意の保存先フォルダ（ダウンロード/ドキュメント/SDカード等）とファイル名を選択できる
          */
         @JavascriptInterface
         public void savePdfWithPicker(final String filename, final String base64Data) {
@@ -380,10 +419,10 @@ public class MainActivity extends BridgeActivity {
         public void printWebpage() {
             runOnUiThread(() -> {
                 try {
-                    android.print.PrintManager printManager = (android.print.PrintManager) getSystemService(Context.PRINT_SERVICE);
+                    PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
                     if (printManager != null && bridge != null && bridge.getWebView() != null) {
-                        android.print.PrintDocumentAdapter printAdapter = bridge.getWebView().createPrintDocumentAdapter("MD_Math_Studio_Document");
-                        printManager.print("MD_Math_Studio_Document", printAdapter, new android.print.PrintAttributes.Builder().build());
+                        PrintDocumentAdapter printAdapter = bridge.getWebView().createPrintDocumentAdapter("MD_Math_Studio_Document");
+                        printManager.print("MD_Math_Studio_Document", printAdapter, new PrintAttributes.Builder().build());
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
@@ -394,55 +433,82 @@ public class MainActivity extends BridgeActivity {
 
         /**
          * Markdownコンテンツのみの独立した HTML を専用 WebView に読み込んで印刷する。
-         * これにより、アプリのヘッダー・分割レイアウト枠が一切入らない全画面 PDF が生成される。
-         * @param htmlContent 完全な HTML 文字列 (<!DOCTYPE html>...を含む)
-         * @param filename 出力ファイル名
+         * PrintJob の完了・キャンセル・失敗を監視してから WebView を破棄する。
          */
         @JavascriptInterface
         public void printHtmlContent(final String htmlContent, final String filename) {
             runOnUiThread(() -> {
                 try {
+                    cleanupActivePrintWebView();
+
                     final String rawName = (filename != null && !filename.trim().isEmpty()) ? filename.trim() : "Document";
                     final String jobName = rawName.endsWith(".pdf") ? rawName.substring(0, rawName.length() - 4) : rawName;
 
-                    // 印刷専用の独立 WebView を生成
-                    android.webkit.WebView printWebView = new android.webkit.WebView(MainActivity.this);
+                    // 印刷専用の独立 WebView を生成（ローカルファイルアクセス無効化）
+                    final WebView printWebView = new WebView(MainActivity.this);
+                    activePrintWebView = printWebView;
                     printWebView.getSettings().setJavaScriptEnabled(true);
                     printWebView.getSettings().setLoadWithOverviewMode(true);
                     printWebView.getSettings().setUseWideViewPort(true);
-                    printWebView.getSettings().setAllowFileAccess(true);
-                    printWebView.getSettings().setAllowContentAccess(true);
-                    printWebView.getSettings().setDomStorageEnabled(true);
-                    printWebView.setBackgroundColor(android.graphics.Color.WHITE);
+                    printWebView.getSettings().setAllowFileAccess(false);
+                    printWebView.getSettings().setAllowContentAccess(false);
+                    printWebView.getSettings().setDomStorageEnabled(false);
+                    printWebView.setBackgroundColor(Color.WHITE);
 
                     // WebView のレンダリング完了後に印刷ダイアログを起動
-                    printWebView.setWebViewClient(new android.webkit.WebViewClient() {
+                    printWebView.setWebViewClient(new WebViewClient() {
                         @Override
-                        public void onPageFinished(android.webkit.WebView view, String url) {
+                        public void onPageFinished(final WebView view, String url) {
                             try {
-                                android.print.PrintManager printManager = (android.print.PrintManager) getSystemService(Context.PRINT_SERVICE);
+                                PrintManager printManager = (PrintManager) getSystemService(Context.PRINT_SERVICE);
                                 if (printManager != null) {
-                                    android.print.PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
-                                    android.print.PrintAttributes attrs = new android.print.PrintAttributes.Builder()
-                                        .setMediaSize(android.print.PrintAttributes.MediaSize.ISO_A4)
-                                        .setResolution(new android.print.PrintAttributes.Resolution("pdf", "pdf", 600, 600))
-                                        .setMinMargins(android.print.PrintAttributes.Margins.NO_MARGINS)
+                                    PrintDocumentAdapter adapter = view.createPrintDocumentAdapter(jobName);
+                                    PrintAttributes attrs = new PrintAttributes.Builder()
+                                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                        .setResolution(new PrintAttributes.Resolution("pdf", "pdf", 600, 600))
+                                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
                                         .build();
-                                    printManager.print(jobName, adapter, attrs);
+                                    final PrintJob printJob = printManager.print(jobName, adapter, attrs);
+
+                                    final long startTime = System.currentTimeMillis();
+                                    final long maxWaitMs = 5 * 60 * 1000L; // 5分上限の安全フォールバック
+                                    activePrintMonitorRunnable = new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            boolean finished = (printJob == null)
+                                                || printJob.isCompleted()
+                                                || printJob.isCancelled()
+                                                || printJob.isFailed()
+                                                || (System.currentTimeMillis() - startTime > maxWaitMs);
+                                            if (finished) {
+                                                if (activePrintWebView == view) {
+                                                    cleanupActivePrintWebView();
+                                                } else {
+                                                    view.stopLoading();
+                                                    view.destroy();
+                                                }
+                                            } else {
+                                                mainHandler.postDelayed(this, 1000);
+                                            }
+                                        }
+                                    };
+                                    mainHandler.postDelayed(activePrintMonitorRunnable, 1500);
+                                    return;
                                 }
                             } catch (Exception e) {
                                 e.printStackTrace();
                                 showToastFromNative("印刷エラー: " + e.getMessage());
                             }
-                            // 30秒後に WebView を破棄
-                            new android.os.Handler().postDelayed(() -> {
+                            if (activePrintWebView == view) {
+                                cleanupActivePrintWebView();
+                            } else {
                                 view.stopLoading();
                                 view.destroy();
-                            }, 30000);
+                            }
                         }
                     });
 
-                    // base URL を assets に設定することで KaTeX 等の相対 CDN も解決できる
+                    // base URL を CDN に設定して KaTeX 等の相対リソースを解決
                     printWebView.loadDataWithBaseURL(
                         "https://cdn.jsdelivr.net/",
                         htmlContent,

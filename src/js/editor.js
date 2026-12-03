@@ -1,5 +1,8 @@
 import { validateTexSyntax } from './tex-validator.js';
 
+const BASE64_IMAGE_REGEX = /data:image\/([a-zA-Z0-9\+\-]+);base64,([A-Za-z0-9+/=\s]{60,})/g;
+const FOLDED_IMAGE_TOKEN_REGEX = /\[\[IMG:(\d+)\]\]/g;
+
 /**
  * Editor component handling textarea input, line numbers, cursor insertion, undo/redo history,
  * auto-closing pairs, auto-list continuation, error line highlighting, and lightweight sync scroll.
@@ -16,13 +19,20 @@ export class Editor {
     this.fullText = '';
     this.isFolded = true; // Fold long Base64 images by default
     this.isUpdatingTextarea = false;
+    this.isComposing = false;
     this.rAFScheduled = false;
+
+    // Base64 image folding registry (unique ID token -> original data URL)
+    this.foldedImages = new Map();
+    this.base64ToId = new Map();
+    this.foldedImageCounter = 0;
 
     // Undo / Redo history stack
     this.historyStack = [];
     this.historyIndex = -1;
     this.maxHistory = 100;
     this.isUndoRedoAction = false;
+    this.historyDebounceTimer = null;
 
     // Syntax Errors for Line Highlighting
     this.errors = [];
@@ -34,14 +44,21 @@ export class Editor {
   }
 
   initListeners() {
-    // Save initial state to history stack after first load
-    setTimeout(() => this.saveHistoryState(), 100);
+    // Track IME composition state accurately
+    this.textarea.addEventListener('compositionstart', () => {
+      this.isComposing = true;
+    });
+
+    this.textarea.addEventListener('compositionend', () => {
+      this.isComposing = false;
+    });
 
     // Live input event for live preview rendering & universal auto-closing pair completion
     this.textarea.addEventListener('input', (e) => {
       if (this.isUpdatingTextarea) return;
 
       const inputType = e ? e.inputType : '';
+      const composing = Boolean((e && e.isComposing) || this.isComposing || inputType === 'insertCompositionText');
       const val = this.textarea.value;
       const start = this.textarea.selectionStart;
       const end = this.textarea.selectionEnd;
@@ -49,27 +66,43 @@ export class Editor {
       // Clear syntax error banner immediately while typing so it never bothers the user
       this.clearEditorErrorsWhileTyping();
 
-      // --- Universal Post-Input Auto-Closing Pairs & Overtyping ---
-      if (start === end && start > 0 && !this.isUndoRedoAction) {
-        const charBefore = val.charAt(start - 1);
-        const charAfter = val.charAt(start);
+      // Skip auto-closing pairs and auto-list continuation completely during IME composition
+      if (!composing && !this.isUndoRedoAction) {
+        // --- Universal Post-Input Auto-Closing Pairs & Overtyping ---
+        if (start === end && start > 0) {
+          const charBefore = val.charAt(start - 1);
+          const charAfter = val.charAt(start);
 
-        const pairs = {
-          '(': ')',
-          '[': ']',
-          '{': '}',
-          '$': '$',
-          '`': '`',
-          '"': '"',
-          "'": "'"
-        };
+          const pairs = {
+            '(': ')',
+            '[': ']',
+            '{': '}',
+            '$': '$',
+            '`': '`',
+            '"': '"',
+            "'": "'"
+          };
 
-        // Overtyping: user typed closing char when cursor was already before matching closing char
-        if (pairs[charBefore] && charBefore === charAfter && (inputType === 'insertText' || inputType === 'insertCompositionText' || !inputType)) {
-          if (start >= 2 && val.charAt(start - 2) === charBefore) {
+          // Overtyping: user typed closing char when cursor was already before matching closing char
+          if (pairs[charBefore] && charBefore === charAfter && (inputType === 'insertText' || !inputType)) {
+            if (start >= 2 && val.charAt(start - 2) === charBefore) {
+              this.isUpdatingTextarea = true;
+              try {
+                const newVal = val.substring(0, start - 1) + val.substring(start);
+                this.textarea.value = newVal;
+                this.fullText = this.isFolded ? this.reconstructFullText(newVal) : newVal;
+                this.textarea.setSelectionRange(start, start);
+              } finally {
+                this.isUpdatingTextarea = false;
+              }
+            }
+          }
+          // Auto-closing pair insertion
+          else if (pairs[charBefore] && charAfter !== pairs[charBefore] && (inputType === 'insertText' || !inputType)) {
+            const closeChar = pairs[charBefore];
             this.isUpdatingTextarea = true;
             try {
-              const newVal = val.substring(0, start - 1) + val.substring(start);
+              const newVal = val.substring(0, start) + closeChar + val.substring(start);
               this.textarea.value = newVal;
               this.fullText = this.isFolded ? this.reconstructFullText(newVal) : newVal;
               this.textarea.setSelectionRange(start, start);
@@ -78,24 +111,11 @@ export class Editor {
             }
           }
         }
-        // Auto-closing pair insertion
-        else if (pairs[charBefore] && charAfter !== pairs[charBefore] && (inputType === 'insertText' || inputType === 'insertCompositionText' || !inputType)) {
-          const closeChar = pairs[charBefore];
-          this.isUpdatingTextarea = true;
-          try {
-            const newVal = val.substring(0, start) + closeChar + val.substring(start);
-            this.textarea.value = newVal;
-            this.fullText = this.isFolded ? this.reconstructFullText(newVal) : newVal;
-            this.textarea.setSelectionRange(start, start);
-          } finally {
-            this.isUpdatingTextarea = false;
-          }
-        }
-      }
 
-      // --- Universal Post-Input Auto-List Continuation ---
-      if ((inputType === 'insertLineBreak' || inputType === 'insertParagraph' || (val && val.charAt(start - 1) === '\n')) && !this.isUndoRedoAction) {
-        this.handlePostInputListContinuation();
+        // --- Universal Post-Input Auto-List Continuation ---
+        if (inputType === 'insertLineBreak' || inputType === 'insertParagraph' || (val && val.charAt(start - 1) === '\n')) {
+          this.handlePostInputListContinuation();
+        }
       }
 
       this.isUpdatingTextarea = true;
@@ -108,7 +128,7 @@ export class Editor {
         this.updateLineNumbers();
         this.triggerInstantContentChange();
 
-        if (!this.isUndoRedoAction) {
+        if (!this.isUndoRedoAction && !composing) {
           this.debouncedSaveHistoryState();
         }
       } finally {
@@ -138,6 +158,7 @@ export class Editor {
     // --- Keydown Handler (Enter key & Shortcuts) ---
     this.textarea.addEventListener('keydown', (e) => {
       if (this.isUpdatingTextarea || this.isUndoRedoAction) return;
+      if (e.isComposing || this.isComposing || e.keyCode === 229) return;
 
       // 1. Keyboard Undo (Ctrl+Z / Cmd+Z) and Redo (Ctrl+Y / Cmd+Shift+Z)
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -155,10 +176,10 @@ export class Editor {
         return;
       }
 
-      // 2. Tab key indentation
+      // 2. Tab / Shift+Tab indentation
       if (e.key === 'Tab') {
         e.preventDefault();
-        this.insertAtCursor('  ', '');
+        this.handleTabIndent(e.shiftKey);
         return;
       }
 
@@ -207,6 +228,7 @@ export class Editor {
     // --- beforeinput Handler for Mobile IMEs ---
     this.textarea.addEventListener('beforeinput', (e) => {
       if (this.isUpdatingTextarea || this.isUndoRedoAction) return;
+      if (e.isComposing || this.isComposing) return;
 
       if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
         if (this.handleAutoListContinuation()) {
@@ -228,6 +250,54 @@ export class Editor {
         this.toggleFold();
       });
     }
+  }
+
+  /**
+   * Handles Tab and Shift+Tab indentation for single cursor or multi-line selections
+   */
+  handleTabIndent(isOutdent) {
+    const val = this.textarea.value;
+    const start = this.textarea.selectionStart;
+    const end = this.textarea.selectionEnd;
+
+    if (!isOutdent && start === end) {
+      const newVal = val.substring(0, start) + '  ' + val.substring(end);
+      this.applyTextMutation(newVal, start + 2, start + 2);
+      return;
+    }
+
+    const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+    const endSearchIdx = (end > start && val.charAt(end - 1) === '\n') ? end - 1 : end;
+    let lineEnd = val.indexOf('\n', endSearchIdx);
+    if (lineEnd === -1) lineEnd = val.length;
+
+    const block = val.substring(lineStart, lineEnd);
+    const lines = block.split('\n');
+    let firstLineDelta = 0;
+    let totalDelta = 0;
+
+    const updatedLines = lines.map((line, idx) => {
+      if (isOutdent) {
+        let removed = 0;
+        if (line.startsWith('  ')) {
+          removed = 2;
+        } else if (line.startsWith('\t') || line.startsWith(' ')) {
+          removed = 1;
+        }
+        if (idx === 0) firstLineDelta = -removed;
+        totalDelta -= removed;
+        return line.slice(removed);
+      } else {
+        if (idx === 0) firstLineDelta = 2;
+        totalDelta += 2;
+        return '  ' + line;
+      }
+    });
+
+    const newVal = val.substring(0, lineStart) + updatedLines.join('\n') + val.substring(lineEnd);
+    const newStart = Math.max(lineStart, start + firstLineDelta);
+    const newEnd = Math.max(newStart, end + totalDelta);
+    this.applyTextMutation(newVal, newStart, newEnd);
   }
 
   /**
@@ -268,6 +338,7 @@ export class Editor {
    * Pre-input Auto-List Continuation for Enter key (keydown & beforeinput)
    */
   handleAutoListContinuation() {
+    if (this.isComposing) return false;
     const start = this.textarea.selectionStart;
     const end = this.textarea.selectionEnd;
     if (start !== end) return false;
@@ -283,11 +354,9 @@ export class Editor {
       const bullet = taskMatch[2];
       const content = taskMatch[3];
       if (content.trim().length === 0) {
-        // Clear empty task list item and exit list mode
         const newVal = val.substring(0, lineStart) + val.substring(start);
         this.applyTextMutation(newVal, lineStart, lineStart);
       } else {
-        // Continue task list item
         const prefix = `\n${indent}${bullet} [ ] `;
         const newVal = val.substring(0, start) + prefix + val.substring(start);
         this.applyTextMutation(newVal, start + prefix.length, start + prefix.length);
@@ -295,18 +364,16 @@ export class Editor {
       return true;
     }
 
-    // 2. Unordered List: `- `, `* `, `+ `, `-a`, `*a`
-    const unorderedMatch = /^(\s*)([-*+])\s*(.*)$/.exec(currentLine);
+    // 2. Unordered List: requires at least one space after bullet (`- `, `* `, `+ `)
+    const unorderedMatch = /^(\s*)([-*+])\s+(.*)$/.exec(currentLine);
     if (unorderedMatch) {
       const indent = unorderedMatch[1];
       const bullet = unorderedMatch[2];
       const content = unorderedMatch[3];
       if (content.trim().length === 0) {
-        // Clear empty list item and exit list mode
         const newVal = val.substring(0, lineStart) + val.substring(start);
         this.applyTextMutation(newVal, lineStart, lineStart);
       } else {
-        // Continue unordered list item
         const prefix = `\n${indent}${bullet} `;
         const newVal = val.substring(0, start) + prefix + val.substring(start);
         this.applyTextMutation(newVal, start + prefix.length, start + prefix.length);
@@ -314,19 +381,17 @@ export class Editor {
       return true;
     }
 
-    // 3. Ordered List: `1. `, `1.a`, `2) `, `10.`
-    const orderedMatch = /^(\s*)(\d+)([\.\)])\s*(.*)$/.exec(currentLine);
+    // 3. Ordered List: requires at least one space after delimiter (`1. `, `2) `)
+    const orderedMatch = /^(\s*)(\d+)([\.\)])\s+(.*)$/.exec(currentLine);
     if (orderedMatch) {
       const indent = orderedMatch[1];
       const num = parseInt(orderedMatch[2], 10);
       const delimiter = orderedMatch[3];
       const content = orderedMatch[4];
       if (content.trim().length === 0) {
-        // Clear empty ordered list item and exit list mode
         const newVal = val.substring(0, lineStart) + val.substring(start);
         this.applyTextMutation(newVal, lineStart, lineStart);
       } else {
-        // Continue ordered list item with incremented number
         const prefix = `\n${indent}${num + 1}${delimiter} `;
         const newVal = val.substring(0, start) + prefix + val.substring(start);
         this.applyTextMutation(newVal, start + prefix.length, start + prefix.length);
@@ -338,10 +403,10 @@ export class Editor {
   }
 
   /**
-   * Post-Input Auto-list Continuation fallback (Guaranteed for Android IMEs & Gboard)
+   * Post-Input Auto-list Continuation fallback (for mobile keyboards)
    */
   handlePostInputListContinuation() {
-    if (this.isUpdatingTextarea || this.isUndoRedoAction) return false;
+    if (this.isUpdatingTextarea || this.isUndoRedoAction || this.isComposing) return false;
 
     const start = this.textarea.selectionStart;
     const end = this.textarea.selectionEnd;
@@ -361,11 +426,9 @@ export class Editor {
       const bullet = taskMatch[2];
       const content = taskMatch[3];
       if (content.trim().length === 0) {
-        // Exit task list mode: clear previous empty line and newly inserted \n
         const newVal = val.substring(0, prevLineStart) + val.substring(start);
         this.applyTextMutation(newVal, prevLineStart, prevLineStart);
       } else {
-        // Continue task list
         const prefix = `${indent}${bullet} [ ] `;
         const newVal = val.substring(0, start) + prefix + val.substring(start);
         this.applyTextMutation(newVal, start + prefix.length, start + prefix.length);
@@ -373,18 +436,16 @@ export class Editor {
       return true;
     }
 
-    // 2. Unordered List: `- `, `* `, `+ `, `-a`
-    const unorderedMatch = /^(\s*)([-*+])\s*(.*)$/.exec(prevLine);
+    // 2. Unordered List: requires at least one space after bullet (`- `, `* `, `+ `)
+    const unorderedMatch = /^(\s*)([-*+])\s+(.*)$/.exec(prevLine);
     if (unorderedMatch) {
       const indent = unorderedMatch[1];
       const bullet = unorderedMatch[2];
       const content = unorderedMatch[3];
       if (content.trim().length === 0) {
-        // Exit list mode: clear previous empty line and newly inserted \n
         const newVal = val.substring(0, prevLineStart) + val.substring(start);
         this.applyTextMutation(newVal, prevLineStart, prevLineStart);
       } else {
-        // Continue unordered list
         const prefix = `${indent}${bullet} `;
         const newVal = val.substring(0, start) + prefix + val.substring(start);
         this.applyTextMutation(newVal, start + prefix.length, start + prefix.length);
@@ -392,19 +453,17 @@ export class Editor {
       return true;
     }
 
-    // 3. Ordered List: `1. `, `1.a`, `2. `
-    const orderedMatch = /^(\s*)(\d+)([\.\)])\s*(.*)$/.exec(prevLine);
+    // 3. Ordered List: requires at least one space after delimiter (`1. `, `2) `)
+    const orderedMatch = /^(\s*)(\d+)([\.\)])\s+(.*)$/.exec(prevLine);
     if (orderedMatch) {
       const indent = orderedMatch[1];
       const num = parseInt(orderedMatch[2], 10);
       const delimiter = orderedMatch[3];
       const content = orderedMatch[4];
       if (content.trim().length === 0) {
-        // Exit ordered list mode: clear previous empty line and newly inserted \n
         const newVal = val.substring(0, prevLineStart) + val.substring(start);
         this.applyTextMutation(newVal, prevLineStart, prevLineStart);
       } else {
-        // Continue ordered list
         const prefix = `${indent}${num + 1}${delimiter} `;
         const newVal = val.substring(0, start) + prefix + val.substring(start);
         this.applyTextMutation(newVal, start + prefix.length, start + prefix.length);
@@ -508,11 +567,11 @@ export class Editor {
     banner.innerHTML = `
       <div class="editor-error-header">
         <div class="error-header-title" title="クリックでバナーを切り替え">
-          <span class="error-badge-icon">⚠️</span>
+          <span class="error-badge-icon" aria-hidden="true">!</span>
           <span class="error-badge-title">TeX 構文エラー (${errors.length}件)</span>
         </div>
         <button type="button" class="banner-minimize-btn" title="${this.isErrorBannerMinimized ? '一覧を展開' : 'バナーを畳む'}">
-          ${this.isErrorBannerMinimized ? '展開 ＋' : '畳む ─'}
+          ${this.isErrorBannerMinimized ? '展開 +' : '畳む -'}
         </button>
       </div>
       <div class="editor-error-items" style="${this.isErrorBannerMinimized ? 'display: none;' : ''}">
@@ -523,7 +582,7 @@ export class Editor {
               <span class="error-item-msg">${this.escapeHtml(err.message)}</span>
               <button type="button" class="error-toggle-btn" title="詳細を表示/折りたたむ">
                 <span class="toggle-text">詳細</span>
-                <span class="toggle-icon">▽</span>
+                <span class="toggle-icon">v</span>
               </button>
             </div>
             <div class="error-item-detail" style="display: none;">
@@ -562,7 +621,7 @@ export class Editor {
           items.style.display = this.isErrorBannerMinimized ? 'none' : 'flex';
         }
         if (minBtn) {
-          minBtn.textContent = this.isErrorBannerMinimized ? '展開 ＋' : '畳む ─';
+          minBtn.textContent = this.isErrorBannerMinimized ? '展開 +' : '畳む -';
           minBtn.title = this.isErrorBannerMinimized ? '一覧を展開' : 'バナーを畳む';
         }
         return;
@@ -585,41 +644,48 @@ export class Editor {
         if (isHidden) {
           detail.style.display = 'block';
           item.classList.add('is-expanded');
-          if (toggleIcon) toggleIcon.textContent = '▲';
+          if (toggleIcon) toggleIcon.textContent = '^';
           if (toggleText) toggleText.textContent = '閉じる';
         } else {
           detail.style.display = 'none';
           item.classList.remove('is-expanded');
-          if (toggleIcon) toggleIcon.textContent = '▼';
+          if (toggleIcon) toggleIcon.textContent = 'v';
           if (toggleText) toggleText.textContent = '詳細';
         }
       }
     };
   }
 
+  /**
+   * Jumps to 1-based lineIndex using the currently displayed textarea text
+   * (safe even when Base64 images are folded)
+   */
   jumpToLine(lineIndex) {
-    const lines = (this.fullText || '').split('\n');
+    const displayText = this.textarea ? (this.textarea.value || '') : '';
+    const lines = displayText.split('\n');
+    const clampedIndex = Math.max(1, Math.min(lineIndex, lines.length));
     let charOffset = 0;
-    for (let i = 0; i < lineIndex - 1 && i < lines.length; i++) {
+    for (let i = 0; i < clampedIndex - 1 && i < lines.length; i++) {
       charOffset += lines[i].length + 1;
     }
-    const targetLineLength = (lines[lineIndex - 1] || '').length;
+    const targetLineLength = (lines[clampedIndex - 1] || '').length;
     this.textarea.setSelectionRange(charOffset, charOffset + targetLineLength);
     this.textarea.focus();
 
     const totalLines = lines.length;
     if (totalLines > 0) {
-      const ratio = Math.max(0, lineIndex - 1) / totalLines;
+      const ratio = Math.max(0, clampedIndex - 1) / totalLines;
       this.textarea.scrollTop = ratio * this.textarea.scrollHeight;
     }
   }
 
   escapeHtml(str) {
-    return (str || '')
+    return String(str ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   // --- Undo / Redo History Stack Management ---
@@ -652,11 +718,35 @@ export class Editor {
   debouncedSaveHistoryState() {
     if (this.historyDebounceTimer) clearTimeout(this.historyDebounceTimer);
     this.historyDebounceTimer = setTimeout(() => {
+      this.historyDebounceTimer = null;
       this.saveHistoryState();
     }, 400);
   }
 
+  flushHistoryDebounce() {
+    if (this.historyDebounceTimer) {
+      clearTimeout(this.historyDebounceTimer);
+      this.historyDebounceTimer = null;
+      this.saveHistoryState();
+    }
+  }
+
+  cancelHistoryDebounce() {
+    if (this.historyDebounceTimer) {
+      clearTimeout(this.historyDebounceTimer);
+      this.historyDebounceTimer = null;
+    }
+  }
+
+  resetHistory() {
+    this.cancelHistoryDebounce();
+    this.historyStack = [];
+    this.historyIndex = -1;
+    this.saveHistoryState();
+  }
+
   undo() {
+    this.flushHistoryDebounce();
     if (this.historyIndex > 0) {
       this.historyIndex--;
       const state = this.historyStack[this.historyIndex];
@@ -665,6 +755,7 @@ export class Editor {
   }
 
   redo() {
+    this.cancelHistoryDebounce();
     if (this.historyIndex < this.historyStack.length - 1) {
       this.historyIndex++;
       const state = this.historyStack[this.historyIndex];
@@ -675,10 +766,16 @@ export class Editor {
   applyHistoryState(state) {
     if (!state) return;
     this.isUndoRedoAction = true;
-    this.setValue(state.fullText);
-    this.textarea.setSelectionRange(state.selectionStart, state.selectionEnd);
-    this.textarea.focus();
-    this.isUndoRedoAction = false;
+    try {
+      this.setValue(state.fullText);
+      const maxLen = this.textarea.value.length;
+      const selStart = Math.min(state.selectionStart, maxLen);
+      const selEnd = Math.min(state.selectionEnd, maxLen);
+      this.textarea.setSelectionRange(selStart, selEnd);
+      this.textarea.focus();
+    } finally {
+      this.isUndoRedoAction = false;
+    }
   }
 
   /**
@@ -712,11 +809,11 @@ export class Editor {
     if (!this.foldToggleBtn) return;
     if (this.isFolded) {
       this.foldToggleBtn.classList.add('active');
-      this.foldToggleBtn.innerHTML = '<span>▽ 画像折りたたみ [ON]</span>';
+      this.foldToggleBtn.innerHTML = '<span>画像折りたたみ [ON]</span>';
       this.foldToggleBtn.title = 'クリックするとBase64を全展開します';
     } else {
       this.foldToggleBtn.classList.remove('active');
-      this.foldToggleBtn.innerHTML = '<span>△ 画像展開 [OFF]</span>';
+      this.foldToggleBtn.innerHTML = '<span>画像展開 [OFF]</span>';
       this.foldToggleBtn.title = 'クリックするとBase64を折りたたみ表示します';
     }
   }
@@ -752,36 +849,30 @@ export class Editor {
     }
   }
 
+  registerFoldedImage(dataUrlMatch) {
+    if (this.base64ToId.has(dataUrlMatch)) {
+      return this.base64ToId.get(dataUrlMatch);
+    }
+    const id = ++this.foldedImageCounter;
+    this.foldedImages.set(id, dataUrlMatch);
+    this.base64ToId.set(dataUrlMatch, id);
+    return id;
+  }
+
   getFoldedText(text) {
     if (!text) return '';
-    return text.replace(/data:image\/([a-zA-Z0-9\+\-]+);base64,([A-Za-z0-9+/=\s]{60,})/g, (match, format, base64Data) => {
-      const cleanBase64 = base64Data.replace(/\s+/g, '');
-      const kb = (cleanBase64.length * 0.75 / 1024).toFixed(1);
-      return `data:image/${format};base64,... [${kb}KB ▽]`;
+    return text.replace(BASE64_IMAGE_REGEX, (match) => {
+      const id = this.registerFoldedImage(match);
+      return `[[IMG:${id}]]`;
     });
   }
 
   reconstructFullText(currentTextareaVal) {
-    if (!this.fullText) return currentTextareaVal;
-
-    const base64Matches = [];
-    const regex = /data:image\/([a-zA-Z0-9\+\-]+);base64,([A-Za-z0-9+/=\s]{60,})/g;
-    let m;
-    while ((m = regex.exec(this.fullText)) !== null) {
-      base64Matches.push(m[0]);
-    }
-
-    if (base64Matches.length === 0) return currentTextareaVal;
-
-    let result = currentTextareaVal;
-    let idx = 0;
-    result = result.replace(/data:image\/[a-zA-Z0-9\+\-]+;base64,\.\.\.\s*\[\d+(?:\.\d+)?KB\s*▽\]/g, () => {
-      const original = base64Matches[idx] || '';
-      idx++;
-      return original;
+    if (!currentTextareaVal) return '';
+    return currentTextareaVal.replace(FOLDED_IMAGE_TOKEN_REGEX, (match, idStr) => {
+      const id = Number(idStr);
+      return this.foldedImages.has(id) ? this.foldedImages.get(id) : match;
     });
-
-    return result;
   }
 
   updateLineNumbers() {
@@ -795,7 +886,7 @@ export class Editor {
     let numbersHtml = '';
     for (let i = 1; i <= lines; i++) {
       if (errMap.has(i)) {
-        numbersHtml += `<div class="line-number-error" title="${this.escapeHtml(errMap.get(i))}">${i} ⚠️</div>`;
+        numbersHtml += `<div class="line-number-error" title="${this.escapeHtml(errMap.get(i))}">${i} !</div>`;
       } else {
         numbersHtml += `<div>${i}</div>`;
       }
@@ -821,20 +912,37 @@ export class Editor {
   }
 
   /**
-   * Inserts syntax around selected text or at current cursor location
+   * Inserts syntax around selected text or at current cursor location.
+   * Operates on displayed (folded) textarea coordinates and restores selection range.
    */
   insertAtCursor(prefix, suffix = '', defaultText = '') {
     const start = this.textarea.selectionStart;
     const end = this.textarea.selectionEnd;
 
-    // Use fullText for insertion calculations
-    const currentVal = this.fullText;
-    const selectedText = currentVal.substring(start, end) || defaultText;
-    const replacement = prefix + selectedText + suffix;
+    const currentDisplayVal = this.textarea.value;
+    const selectedText = currentDisplayVal.substring(start, end) || defaultText;
+    const rawReplacement = prefix + selectedText + suffix;
 
-    const newFullText = currentVal.substring(0, start) + replacement + currentVal.substring(end);
-    this.setValue(newFullText);
+    // If folded mode is enabled and the inserted snippet contains raw Base64 image data,
+    // fold the inserted snippet immediately so cursor coordinates remain exact.
+    const displayReplacement = this.isFolded ? this.getFoldedText(rawReplacement) : rawReplacement;
+    const newDisplayVal =
+      currentDisplayVal.substring(0, start) + displayReplacement + currentDisplayVal.substring(end);
 
+    let newSelStart;
+    let newSelEnd;
+    if (displayReplacement !== rawReplacement) {
+      newSelStart = start + displayReplacement.length;
+      newSelEnd = newSelStart;
+    } else if (start !== end || defaultText) {
+      newSelStart = start + prefix.length;
+      newSelEnd = newSelStart + selectedText.length;
+    } else {
+      newSelStart = start + prefix.length;
+      newSelEnd = newSelStart;
+    }
+
+    this.applyTextMutation(newDisplayVal, newSelStart, newSelEnd);
     this.textarea.focus();
   }
 }

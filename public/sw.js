@@ -1,4 +1,4 @@
-const CACHE_NAME = 'md-tex-viewer-v11';
+const CACHE_NAME = 'md-tex-viewer-v12';
 
 const STATIC_ASSETS = [
   '/',
@@ -8,9 +8,8 @@ const STATIC_ASSETS = [
   '/icon-512.png'
 ];
 
-// Install Event - Pre-cache core shell & skip waiting immediately
+// Install Event - Pre-cache core shell (wait for explicit SKIP_WAITING before activating)
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       console.log('[Service Worker] Pre-caching app shell');
@@ -21,7 +20,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate Event - Clean up ALL old caches and claim clients immediately
+// Activate Event - Clean up ALL old caches and claim clients
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -31,11 +30,24 @@ self.addEventListener('activate', (event) => {
             console.log('[Service Worker] Purging old cache:', key);
             return caches.delete(key);
           }
+          return undefined;
         })
       );
     }).then(() => self.clients.claim())
   );
 });
+
+function isHtmlResponse(response) {
+  const contentType = response.headers.get('content-type') || '';
+  return contentType.toLowerCase().includes('text/html');
+}
+
+function isHashedAsset(pathname) {
+  return pathname.startsWith('/assets/') ||
+         pathname.endsWith('.wasm') ||
+         pathname.endsWith('.woff2') ||
+         pathname.endsWith('.ttf');
+}
 
 // Fetch Event
 self.addEventListener('fetch', (event) => {
@@ -51,18 +63,16 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(requestUrl);
   if (!url.protocol.startsWith('http')) return;
 
-  const isHtml = event.request.mode === 'navigate' || 
-                 url.pathname.endsWith('.html') || 
-                 url.pathname === '/' || 
-                 url.pathname.endsWith('/') ||
-                 url.pathname.endsWith('/assets') ||
-                 url.pathname.endsWith('/assets/');
+  const isHtml = event.request.mode === 'navigate' ||
+                 url.pathname.endsWith('.html') ||
+                 url.pathname === '/' ||
+                 url.pathname.endsWith('/');
 
   if (isHtml) {
     // HTML Documents: Always Network-First (Ensures HTML has latest hashed CSS/JS links)
     event.respondWith(
       fetch(event.request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
+        if (networkResponse && networkResponse.ok && isHtmlResponse(networkResponse)) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseToCache);
@@ -75,29 +85,20 @@ self.addEventListener('fetch', (event) => {
         return cached || caches.match('/index.html') || caches.match('/');
       })
     );
-  } else {
-    // Static Assets (CSS, JS, Fonts, Images): Cache-First with Network Fallback & Auto-Cache
-    const targetRequest = (requestUrl !== event.request.url) ? new Request(requestUrl) : event.request;
+    return;
+  }
 
+  const targetRequest = (requestUrl !== event.request.url) ? new Request(requestUrl) : event.request;
+
+  if (isHashedAsset(url.pathname)) {
+    // Hashed / Immutable Assets: Strict Cache-First, never cache HTML fallback responses
     event.respondWith(
       caches.match(targetRequest).then((cachedResponse) => {
         if (cachedResponse) {
-          // Return cached asset immediately, update cache in background
-          fetch(targetRequest).then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              const responseToCache = networkResponse.clone();
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(targetRequest, responseToCache);
-              });
-            }
-          }).catch(() => {/* Ignore background update failures */});
-
           return cachedResponse;
         }
-
-        // If not in cache, fetch from network and cache it
         return fetch(targetRequest).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (networkResponse && networkResponse.ok && !isHtmlResponse(networkResponse)) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(targetRequest, responseToCache);
@@ -110,10 +111,42 @@ self.addEventListener('fetch', (event) => {
         });
       })
     );
+    return;
   }
+
+  // Other Static Assets (manifest, icons, etc.): Cache-First with background refresh & content-type guard
+  event.respondWith(
+    caches.match(targetRequest).then((cachedResponse) => {
+      if (cachedResponse) {
+        fetch(targetRequest).then((networkResponse) => {
+          if (networkResponse && networkResponse.ok && !isHtmlResponse(networkResponse)) {
+            const responseToCache = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(targetRequest, responseToCache);
+            });
+          }
+        }).catch(() => {/* Ignore background update failures */});
+
+        return cachedResponse;
+      }
+
+      return fetch(targetRequest).then((networkResponse) => {
+        if (networkResponse && networkResponse.ok && !isHtmlResponse(networkResponse)) {
+          const responseToCache = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(targetRequest, responseToCache);
+          });
+        }
+        return networkResponse;
+      }).catch((err) => {
+        console.warn('[Service Worker] Asset fetch failed:', targetRequest.url, err);
+        return new Response('', { status: 404, statusText: 'Asset Not Found' });
+      });
+    })
+  );
 });
 
-// Message Listener
+// Message Listener: activate waiting SW only on explicit user confirmation
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
