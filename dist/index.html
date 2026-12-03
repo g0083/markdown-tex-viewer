@@ -2,22 +2,22 @@
 <html lang="ja" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Markdown TeX Viewer - Markdown &amp; TeX Editor</title>
   <meta name="theme-color" content="#1e293b" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Markdown TeX Viewer" />
-  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="manifest" href="./assets/manifest-C7ad7673.webmanifest" />
   <link rel="icon" type="image/png" href="./assets/icon-192-CN2jsCDO.png" />
-  <link rel="apple-touch-icon" href="./assets/icon-192-CN2jsCDO.png" />
-  <script type="module" crossorigin src="./assets/index-CBFC0woA.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/vendor-renderers-dN1dGJrU.js">
-  <link rel="modulepreload" crossorigin href="./assets/vendor-mermaid-CsYEpWQT.js">
-  <link rel="modulepreload" crossorigin href="./assets/vendor-typst-elyZzI4-.js">
+  <link rel="apple-touch-icon" href="./assets/icon-192-CN2jsCDO.png" />
+  <script type="module" crossorigin src="./assets/index-BOvgdgnP.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/vendor-mermaid-DLjUoIku.js">
+  <link rel="modulepreload" crossorigin href="./assets/vendor-renderers-CvkEdYFe.js">
+  <link rel="modulepreload" crossorigin href="./assets/vendor-typst-D4MqRy7i.js">
   <link rel="stylesheet" crossorigin href="./assets/vendor-renderers-uJ6mUlHQ.css">
-  <link rel="stylesheet" crossorigin href="./assets/index-Bkh2_l7A.css">
+  <link rel="stylesheet" crossorigin href="./assets/index-BOtacw9h.css">
 </head>
 <body>
   <!-- Header App Bar (Top) -->
@@ -28,7 +28,7 @@
         <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
       </svg>
       <span class="brand-name">Markdown TeX Viewer</span>
-      <input type="text" id="doc-title" class="doc-title-input" value="Sample_Math_Doc.md" title="ドキュメント名" />
+      <input type="text" id="doc-title" class="doc-title-input" value="Sample_Math_Doc.md" title="ドキュメント名" aria-label="ドキュメント名" />
     </div>
 
     <div class="header-right">
@@ -78,7 +78,10 @@
       <button class="tb-btn" data-action="code" title="コード">&lt;/&gt; コード</button>
       <button class="tb-btn" data-action="quote" title="引用">引用</button>
       <button class="tb-btn" data-action="link" title="リンク">リンク</button>
-      <button class="tb-btn" id="btn-tb-image" title="画像を挿入">📷 画像</button>
+      <button class="tb-btn" id="btn-tb-image" title="画像を挿入">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        <span>画像</span>
+      </button>
     </div>
   </nav>
 
@@ -89,7 +92,7 @@
       <div class="pane-header">
         <span class="pane-title">編集画面</span>
         <button type="button" id="btn-toggle-fold-image" class="pane-fold-btn active" title="画像Base64を折りたたんで表示" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); color: var(--accent-color); font-size: 0.75rem; padding: 2px 8px; border-radius: 4px; cursor: pointer; margin-left: auto; margin-right: 8px;">
-          <span>▽ 画像折りたたみ [ON]</span>
+          <span>画像折りたたみ [ON]</span>
         </button>
         <span class="pane-badge">Markdown + TeX</span>
       </div>
@@ -130,7 +133,7 @@
   <aside id="toc-drawer" class="toc-drawer">
     <div class="drawer-header">
       <h3>ドキュメント目次 (TOC)</h3>
-      <button id="btn-close-toc-drawer" class="close-btn" aria-label="閉じる">&#x2715;</button>
+      <button id="btn-close-toc-drawer" class="close-btn" aria-label="閉じる">&times;</button>
     </div>
     <div id="toc-drawer-list" class="drawer-content toc-list-container"></div>
   </aside>
@@ -139,7 +142,7 @@
   <aside id="tex-drawer" class="tex-drawer">
     <div class="drawer-header">
       <h3>TeX 記号 &amp; テンプレート挿入</h3>
-      <button id="btn-close-tex-drawer" class="close-btn" aria-label="閉じる">&#x2715;</button>
+      <button id="btn-close-tex-drawer" class="close-btn" aria-label="閉じる">&times;</button>
     </div>
     <div class="drawer-content">
       <div class="drawer-section">
@@ -198,11 +201,11 @@
   </nav>
 
   <!-- File Menu Modal -->
-  <div id="file-menu-modal" class="modal-overlay">
+  <div id="file-menu-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="file-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>ファイル操作</h3>
-        <button id="btn-close-file-modal" class="close-btn">&#x2715;</button>
+        <h3 id="file-modal-title">ファイル操作</h3>
+        <button id="btn-close-file-modal" class="close-btn" aria-label="閉じる">&times;</button>
       </div>
       <div class="modal-body file-actions-grid">
         <button id="btn-menu-new" class="modal-action-btn">
@@ -223,7 +226,7 @@
         </button>
         <button id="btn-menu-pwa-install" class="modal-action-btn btn-pwa-install" style="grid-column: 1 / -1; background: var(--accent-light); color: var(--accent-color); border: 1px solid var(--accent-color);">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-          <span>📱 Webアプリ (PWA) としてインストール</span>
+          <span>Webアプリ (PWA) としてインストール</span>
         </button>
         <div class="recent-files-section" style="grid-column: 1 / -1; margin-top: 12px; border-top: 1px solid var(--border-color); padding-top: 10px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -237,11 +240,11 @@
   </div>
 
   <!-- PDF Export Modal -->
-  <div id="pdf-options-modal" class="modal-overlay">
+  <div id="pdf-options-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="pdf-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>PDF出力設定</h3>
-        <button id="btn-close-pdf-modal" class="close-btn">&#x2715;</button>
+        <h3 id="pdf-modal-title">PDF出力設定</h3>
+        <button id="btn-close-pdf-modal" class="close-btn" aria-label="閉じる">&times;</button>
       </div>
       <div class="modal-body file-actions-grid">
         <div class="filename-input-group">
@@ -253,14 +256,18 @@
           <label>PDF出力のレンダリング方式:</label>
           <div class="dir-option-group" id="pdf-engine-options">
             <button type="button" class="dir-option-btn pdf-engine-btn active" data-engine="typst">
-              <span class="dir-icon">⚡</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">Typst 方式 (Wasm PDF)</span>
                 <span class="dir-desc">高品質ベクターPDFを生成して直接保存</span>
               </div>
             </button>
             <button type="button" class="dir-option-btn pdf-engine-btn" data-engine="html">
-              <span class="dir-icon">🖨️</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">HTML 方式 (印刷機能 / PDF保存)</span>
                 <span class="dir-desc">ブラウザ/OS標準の印刷ダイアログを起動</span>
@@ -273,21 +280,27 @@
           <label>保存方法・保存先フォルダ:</label>
           <div class="dir-option-group" id="pdf-dir-options">
             <button type="button" class="dir-option-btn active" data-value="PICKER">
-              <span class="dir-icon">📂</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">システムファイルマネージャー (SAF)</span>
                 <span class="dir-desc">保存先フォルダとファイル名を直接指定</span>
               </div>
             </button>
             <button type="button" class="dir-option-btn" data-value="DOWNLOADS">
-              <span class="dir-icon">📥</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">ダウンロード フォルダ (Downloads)</span>
                 <span class="dir-desc">端末の標準ダウンロードへ直接保存</span>
               </div>
             </button>
             <button type="button" class="dir-option-btn" data-value="DOCUMENTS">
-              <span class="dir-icon">📁</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">ドキュメント フォルダ (Documents)</span>
                 <span class="dir-desc">端末の標準ドキュメントへ直接保存</span>
@@ -316,13 +329,13 @@
           <label>その他の形式で出力・保存:</label>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 6px;">
             <button type="button" id="btn-export-typst-code" class="modal-action-btn secondary" style="padding: 8px 10px; font-size: 0.8rem;">
-              <span>📄 Typst (.typ)</span>
+              <span>Typst (.typ)</span>
             </button>
             <button type="button" id="btn-export-png-image" class="modal-action-btn secondary" style="padding: 8px 10px; font-size: 0.8rem;">
-              <span>🖼️ PNG画像 (.png)</span>
+              <span>PNG画像 (.png)</span>
             </button>
             <button type="button" id="btn-export-svg-image" class="modal-action-btn secondary" style="padding: 8px 10px; font-size: 0.8rem;">
-              <span>🎨 SVG画像 (.svg)</span>
+              <span>SVG画像 (.svg)</span>
             </button>
           </div>
         </div>
@@ -331,11 +344,11 @@
   </div>
 
   <!-- App Settings Modal -->
-  <div id="settings-modal" class="modal-overlay">
+  <div id="settings-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="settings-modal-title">
     <div class="modal-card" style="max-width: 540px;">
       <div class="modal-header">
-        <h3>アプリ設定</h3>
-        <button id="btn-close-settings-modal" class="close-btn">&#x2715;</button>
+        <h3 id="settings-modal-title">アプリ設定</h3>
+        <button id="btn-close-settings-modal" class="close-btn" aria-label="閉じる">&times;</button>
       </div>
       <div class="modal-body file-actions-grid">
         <div class="filename-input-group">
@@ -345,9 +358,9 @@
 
         <!-- New Custom Theme Creation Form (Hidden by default) -->
         <div id="create-theme-form" class="custom-theme-editor" style="display: none; background: var(--bg-secondary);">
-          <div class="custom-editor-title">✨ 新規カスタムテーマの作成</div>
+          <div class="custom-editor-title">新規カスタムテーマの作成</div>
           <div class="filename-input-group">
-            <label>テーマ名:</label>
+            <label for="input-new-theme-name">テーマ名:</label>
             <input type="text" id="input-new-theme-name" class="text-input-field" placeholder="例: 桜ピンク, エメラルド" value="マイテーマ" />
           </div>
           <div style="display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end;">
@@ -359,12 +372,12 @@
         <!-- Custom Theme Color Editor Panel -->
         <div class="custom-theme-editor" id="custom-theme-editor">
           <div class="custom-editor-title" style="justify-content: space-between;">
-            <span id="custom-theme-editor-name">🎨 カスタムカラー詳細設定</span>
+            <span id="custom-theme-editor-name">カスタムカラー詳細設定</span>
             <button type="button" id="btn-delete-custom-theme" class="modal-action-btn danger" style="padding: 2px 8px; font-size: 0.75rem;">テーマ削除</button>
           </div>
           <div class="color-picker-grid">
             <div class="color-picker-item">
-              <label>背景カラー</label>
+              <label for="picker-bg-primary">背景カラー</label>
               <div class="color-picker-input-group">
                 <input type="color" id="picker-bg-primary" value="#12131c" />
                 <span id="val-bg-primary">#12131c</span>
@@ -372,7 +385,7 @@
             </div>
 
             <div class="color-picker-item">
-              <label>カード・パネル</label>
+              <label for="picker-bg-secondary">カード・パネル</label>
               <div class="color-picker-input-group">
                 <input type="color" id="picker-bg-secondary" value="#1c1e2d" />
                 <span id="val-bg-secondary">#1c1e2d</span>
@@ -380,7 +393,7 @@
             </div>
 
             <div class="color-picker-item">
-              <label>本文テキスト</label>
+              <label for="picker-text-primary">本文テキスト</label>
               <div class="color-picker-input-group">
                 <input type="color" id="picker-text-primary" value="#e1e4fa" />
                 <span id="val-text-primary">#e1e4fa</span>
@@ -388,7 +401,7 @@
             </div>
 
             <div class="color-picker-item">
-              <label>見出しテキスト</label>
+              <label for="picker-heading-color">見出しテキスト</label>
               <div class="color-picker-input-group">
                 <input type="color" id="picker-heading-color" value="#ff79c6" />
                 <span id="val-heading-color">#ff79c6</span>
@@ -396,7 +409,7 @@
             </div>
 
             <div class="color-picker-item">
-              <label>アクセント強調</label>
+              <label for="picker-accent-color">アクセント強調</label>
               <div class="color-picker-input-group">
                 <input type="color" id="picker-accent-color" value="#8257e5" />
                 <span id="val-accent-color">#8257e5</span>
@@ -404,7 +417,7 @@
             </div>
 
             <div class="color-picker-item">
-              <label>コード・数式背景</label>
+              <label for="picker-code-bg">コード・数式背景</label>
               <div class="color-picker-input-group">
                 <input type="color" id="picker-code-bg" value="#181926" />
                 <span id="val-code-bg">#181926</span>
@@ -412,7 +425,7 @@
             </div>
 
             <div class="color-picker-item">
-              <label>枠線カラー</label>
+              <label for="picker-border-color">枠線カラー</label>
               <div class="color-picker-input-group">
                 <input type="color" id="picker-border-color" value="#383d5c" />
                 <span id="val-border-color">#383d5c</span>
@@ -420,8 +433,6 @@
             </div>
           </div>
         </div>
-
-
 
         <div class="setting-row">
           <div class="setting-label-group">
@@ -435,14 +446,18 @@
           <label>プレビューのレンダリング方式:</label>
           <div class="dir-option-group" id="preview-renderer-options">
             <button type="button" class="dir-option-btn preview-renderer-btn active" data-renderer="html">
-              <span class="dir-icon">🌐</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">HTML 方式 (KaTeX + Prism)</span>
                 <span class="dir-desc">動作が軽量・高速・Web標準表示 (推奨)</span>
               </div>
             </button>
             <button type="button" class="dir-option-btn preview-renderer-btn" data-renderer="typst">
-              <span class="dir-icon">⚡</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">Typst 方式 (Wasm/SVG)</span>
                 <span class="dir-desc">高精度レイアウト・高度なベクターPDF直接出力向け</span>
@@ -455,14 +470,18 @@
           <label>PDF出力のレンダリング方式:</label>
           <div class="dir-option-group" id="pdf-renderer-options">
             <button type="button" class="dir-option-btn pdf-renderer-btn active" data-renderer="html">
-              <span class="dir-icon">🖨️</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">HTML 方式 (印刷機能 / PDF保存)</span>
                 <span class="dir-desc">動作が軽量・OS標準の印刷ダイアログでPDF保存 (推奨)</span>
               </div>
             </button>
             <button type="button" class="dir-option-btn pdf-renderer-btn" data-renderer="typst">
-              <span class="dir-icon">⚡</span>
+              <span class="dir-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              </span>
               <div class="dir-info">
                 <span class="dir-title">Typst 方式 (Wasm PDF)</span>
                 <span class="dir-desc">完全な内部ベクターPDFを直接出力・保存</span>
@@ -470,7 +489,6 @@
             </button>
           </div>
         </div>
-
 
         <div class="setting-row" style="margin-top: 14px; border-top: 1px solid var(--border-color); padding-top: 14px;">
           <div class="setting-label-group">
@@ -500,11 +518,11 @@
   </div>
 
   <!-- Typst Code Modal -->
-  <div id="typst-code-modal" class="modal-overlay">
+  <div id="typst-code-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="typst-modal-title">
     <div class="modal-card" style="max-width: 580px;">
       <div class="modal-header">
-        <h3>Typst トランスパイルコード</h3>
-        <button id="btn-close-typst-modal" class="close-btn">&#x2715;</button>
+        <h3 id="typst-modal-title">Typst トランスパイルコード</h3>
+        <button id="btn-close-typst-modal" class="close-btn" aria-label="閉じる">&times;</button>
       </div>
       <div class="modal-body file-actions-grid">
         <textarea id="typst-code-textarea" class="text-input-field" style="height: 220px; font-family: monospace; font-size: 11px; white-space: pre; resize: vertical;" readonly></textarea>
@@ -517,15 +535,15 @@
   </div>
 
   <!-- iOS Install Guide Modal -->
-  <div id="ios-install-modal" class="modal-overlay">
+  <div id="ios-install-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="ios-modal-title">
     <div class="modal-card ios-guide-card" style="max-width: 480px;">
       <div class="modal-header">
-        <h3>iOS Safari でホーム画面に追加</h3>
-        <button id="btn-close-ios-modal" class="close-btn">&#x2715;</button>
+        <h3 id="ios-modal-title">iOS Safari でホーム画面に追加</h3>
+        <button id="btn-close-ios-modal" class="close-btn" aria-label="閉じる">&times;</button>
       </div>
       <div class="modal-body ios-guide-body">
         <p class="ios-guide-desc">iPhone / iPad では以下の3ステップで全画面Webアプリとしてインストールできます：</p>
-        
+
         <div class="ios-steps-diagram">
           <div class="ios-step-card">
             <div class="ios-step-badge">1</div>
