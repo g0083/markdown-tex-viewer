@@ -12,8 +12,7 @@ pids
 # Directory for instrumented code leveraged by Istanbul
 coverage
 
-# Build outputs
-dist/
+# Build outputs (dist/ is committed because Cloudflare Pages deploys it directly)
 
 # Dependency directories
 node_modules/
