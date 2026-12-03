@@ -1,2 +1,4 @@
 # Cloudflare Pages SPA Routing Redirect
+# Prevent missing hashed assets from falling back to index.html with 200 (which would poison SW cache)
+/assets/* /404.html 404
 /* /index.html 200
