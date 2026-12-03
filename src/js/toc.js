@@ -9,6 +9,7 @@ export class TocManager {
     this.editor = editor;
     this.getPreviewContainer = getPreviewContainer;
     this.headings = [];
+    this.totalLines = 1;
     this.activeSlug = null;
 
     this.initListeners();
@@ -35,11 +36,13 @@ export class TocManager {
     this.headings = [];
 
     if (!markdownText) {
+      this.totalLines = 1;
       this.renderEmpty();
       return;
     }
 
     const lines = markdownText.split('\n');
+    this.totalLines = Math.max(1, lines.length);
     let inCodeBlock = false;
 
     lines.forEach((line, index) => {
@@ -89,10 +92,10 @@ export class TocManager {
     const html = this.headings.map(h => {
       const activeClass = this.activeSlug === h.slug ? 'active' : '';
       return `
-        <div class="toc-item toc-level-${h.level} ${activeClass}" data-line="${h.lineIndex}" data-slug="${h.slug}">
-          <span class="toc-bullet"></span>
+        <button type="button" class="toc-item toc-level-${h.level} ${activeClass}" data-line="${h.lineIndex}" data-slug="${this.escapeHtml(h.slug)}">
+          <span class="toc-bullet" aria-hidden="true"></span>
           <span class="toc-title">${this.escapeHtml(h.title)}</span>
-        </div>
+        </button>
       `;
     }).join('');
 
@@ -100,11 +103,12 @@ export class TocManager {
   }
 
   escapeHtml(str) {
-    return (str || '')
+    return String(str ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   /**
@@ -114,43 +118,48 @@ export class TocManager {
     this.activeSlug = slug;
     this.render();
 
-    // 1. Scroll Editor Textarea to targeted line
+    const displayText = this.editor && this.editor.textarea ? (this.editor.textarea.value || '') : '';
+    const displayLines = displayText.split('\n');
+    const totalLines = Math.max(1, displayLines.length);
+
+    // 1. Scroll Editor Textarea to targeted line (using displayed text to stay safe with folded Base64 images)
     if (this.editor && this.editor.textarea) {
       const textarea = this.editor.textarea;
-      const totalLines = (this.editor.fullText || '').split('\n').length;
-      if (totalLines > 0) {
-        const ratio = lineIndex / totalLines;
-        const targetScrollTop = ratio * textarea.scrollHeight;
-        textarea.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
+      const ratio = Math.min(1, Math.max(0, lineIndex / totalLines));
+      const targetScrollTop = ratio * textarea.scrollHeight;
+      textarea.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
 
-        // Position cursor at target line start
-        const lines = (this.editor.fullText || '').split('\n');
-        let charOffset = 0;
-        for (let i = 0; i < lineIndex && i < lines.length; i++) {
-          charOffset += lines[i].length + 1;
-        }
-        textarea.setSelectionRange(charOffset, charOffset);
-        textarea.focus();
+      let charOffset = 0;
+      for (let i = 0; i < lineIndex && i < displayLines.length; i++) {
+        charOffset += displayLines[i].length + 1;
       }
+      textarea.setSelectionRange(charOffset, charOffset);
+      textarea.focus();
     }
 
-    // 2. Scroll Preview Pane to targeted heading element
+    // 2. Scroll Preview Pane to targeted heading element (with ratio fallback for Typst SVG mode)
     const previewContainer = this.getPreviewContainer ? this.getPreviewContainer() : null;
     if (previewContainer) {
       const headings = previewContainer.querySelectorAll('h1, h2, h3, h4, h5, h6');
       let targetHeadingEl = null;
 
-      // Find matching heading by index among headings
-      const headingObj = this.headings.find(h => h.slug === slug);
-      if (headingObj) {
-        const headingIdx = this.headings.indexOf(headingObj);
-        if (headings[headingIdx]) {
-          targetHeadingEl = headings[headingIdx];
+      if (headings.length > 0) {
+        const headingObj = this.headings.find(h => h.slug === slug);
+        if (headingObj) {
+          const headingIdx = this.headings.indexOf(headingObj);
+          if (headings[headingIdx]) {
+            targetHeadingEl = headings[headingIdx];
+          }
         }
       }
 
       if (targetHeadingEl) {
         targetHeadingEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        // Fallback for Typst SVG preview (no HTML heading elements): scroll proportionally by line ratio
+        const ratio = Math.min(1, Math.max(0, lineIndex / Math.max(1, this.totalLines)));
+        const maxScroll = Math.max(0, previewContainer.scrollHeight - previewContainer.clientHeight);
+        previewContainer.scrollTo({ top: ratio * maxScroll, behavior: 'smooth' });
       }
     }
   }

@@ -84,20 +84,23 @@ export class Splitter {
       return;
     }
 
-    // Dragged in middle -> Split mode with dynamic proportions
+    // Dragged in middle -> Split mode with dynamic proportions (subtract divider size to prevent overflow)
     if (this.onModeChange) this.onModeChange('split', false);
 
+    const dividerSize = this.divider
+      ? (isColumn ? this.divider.offsetHeight : this.divider.offsetWidth)
+      : (isColumn ? 12 : 10);
+    const halfDivider = (dividerSize / 2).toFixed(1);
     const editorPct = (ratio * 100).toFixed(1);
-    const previewPct = ((1 - ratio) * 100).toFixed(1);
 
     if (isColumn) {
-      this.editorPane.style.flex = `0 0 ${editorPct}%`;
-      this.previewPane.style.flex = `0 0 ${previewPct}%`;
+      this.editorPane.style.flex = `0 0 calc(${editorPct}% - ${halfDivider}px)`;
+      this.previewPane.style.flex = '1 1 0';
       this.editorPane.style.width = '100%';
       this.previewPane.style.width = '100%';
     } else {
-      this.editorPane.style.flex = `0 0 ${editorPct}%`;
-      this.previewPane.style.flex = `0 0 ${previewPct}%`;
+      this.editorPane.style.flex = `0 0 calc(${editorPct}% - ${halfDivider}px)`;
+      this.previewPane.style.flex = '1 1 0';
       this.editorPane.style.height = '100%';
       this.previewPane.style.height = '100%';
     }

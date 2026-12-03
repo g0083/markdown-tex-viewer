@@ -5,7 +5,7 @@
  * - 縮小時 (s < 1.0): `transform-origin: 50% 0` を使用し、画面中央に向かってスムーズに縮小。ネガティブマージン補正で余剰スクロールを完全遮断
  * - 親コンテナの `overflow: auto` が100%ネイティブスクロールを自動処理
  * - `touchstart` を `passive: true` に設定し、シングルタッチスクロールをコンポジタースレッドに即委譲
- * - タップタイマーの誤作動によるズームリセットバグを完全解消
+ * - ダブルタップリセットは30px以内の近接タップ・拡大縮小中・ボタン/リンク以外の要素に限定
  */
 export class PinchZoomController {
   constructor(containerEl, targetEl) {
@@ -21,7 +21,14 @@ export class PinchZoomController {
     this.startScale = 1.0;
 
     this.lastTapTime = 0;
+    this.lastTapX = 0;
+    this.lastTapY = 0;
     this.hudBadge = null;
+
+    this._onTouchStart = this.handleTouchStart.bind(this);
+    this._onTouchMove = this.handleTouchMove.bind(this);
+    this._onTouchEnd = this.handleTouchEnd.bind(this);
+    this._onWheel = this.handleWheel.bind(this);
 
     this.init();
   }
@@ -30,13 +37,27 @@ export class PinchZoomController {
     if (!this.container) return;
     this.createHudBadge();
 
-    // passive: true → シングルタッチスクロールを即座にコンポジタースレッドへ委譲（60fps）
-    this.container.addEventListener('touchstart', this.handleTouchStart.bind(this), { passive: true });
-    // passive: false → 2本指ピンチ時のみ preventDefault でブラウザデフォルト動作を抑止
-    this.container.addEventListener('touchmove', this.handleTouchMove.bind(this), { passive: false });
-    this.container.addEventListener('touchend', this.handleTouchEnd.bind(this), { passive: true });
-    this.container.addEventListener('touchcancel', this.handleTouchEnd.bind(this), { passive: true });
-    this.container.addEventListener('wheel', this.handleWheel.bind(this), { passive: false });
+    // passive: true -> シングルタッチスクロールを即座にコンポジタースレッドへ委譲（60fps）
+    this.container.addEventListener('touchstart', this._onTouchStart, { passive: true });
+    // passive: false -> 2本指ピンチ時のみ preventDefault でブラウザデフォルト動作を抑止
+    this.container.addEventListener('touchmove', this._onTouchMove, { passive: false });
+    this.container.addEventListener('touchend', this._onTouchEnd, { passive: true });
+    this.container.addEventListener('touchcancel', this._onTouchEnd, { passive: true });
+    this.container.addEventListener('wheel', this._onWheel, { passive: false });
+  }
+
+  destroy() {
+    if (this.container) {
+      this.container.removeEventListener('touchstart', this._onTouchStart);
+      this.container.removeEventListener('touchmove', this._onTouchMove);
+      this.container.removeEventListener('touchend', this._onTouchEnd);
+      this.container.removeEventListener('touchcancel', this._onTouchEnd);
+      this.container.removeEventListener('wheel', this._onWheel);
+    }
+    if (this.hudBadge && this.hudBadge.parentNode) {
+      this.hudBadge.parentNode.removeChild(this.hudBadge);
+    }
+    this.hudBadge = null;
   }
 
   createHudBadge() {
@@ -66,10 +87,10 @@ export class PinchZoomController {
     `;
 
     badge.innerHTML = `
-      <button id="zoom-out-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-weight:bold;padding:2px 6px;">−</button>
+      <button type="button" id="zoom-out-btn" aria-label="縮小" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-weight:bold;padding:2px 6px;">-</button>
       <span id="zoom-value-text" style="min-width:38px;text-align:center;font-weight:600;color:#38bdf8;">100%</span>
-      <button id="zoom-in-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-weight:bold;padding:2px 6px;">＋</button>
-      <button id="zoom-reset-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:11px;padding:2px 4px;margin-left:2px;">↺ リセット</button>
+      <button type="button" id="zoom-in-btn" aria-label="拡大" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-weight:bold;padding:2px 6px;">+</button>
+      <button type="button" id="zoom-reset-btn" aria-label="ズームリセット" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:11px;padding:2px 4px;margin-left:2px;">リセット</button>
     `;
 
     const parentPane = this.container.closest('.preview-container') || this.container;
@@ -110,24 +131,39 @@ export class PinchZoomController {
 
   handleTouchStart(e) {
     if (e.touches.length === 2) {
-      // 2本指タッチ開始 → ピンチジェスチャー開始
+      // 2本指タッチ開始 -> ピンチジェスチャー開始
       this.isPinching = true;
       this.startTouchDistance = this.getDistance(e.touches[0], e.touches[1]);
       this.startScale = this.scale;
-      this.lastTapTime = 0; // ピンチ後の誤動作を防ぐためタップタイマーリセット
+      this.lastTapTime = 0;
     } else if (e.touches.length === 1) {
       if (this.isPinching) {
-        // ピンチ直後の1本指離脱過程はダブルタップと判定しない
         this.lastTapTime = 0;
         return;
       }
+
+      // ボタン・リンク等のインタラクティブ要素上ではダブルタップリセットを発火させない
+      if (e.target && typeof e.target.closest === 'function' &&
+          e.target.closest('button, a, input, textarea, select, label, .zoom-hud-controls')) {
+        this.lastTapTime = 0;
+        return;
+      }
+
+      const touch = e.touches[0];
       const now = Date.now();
-      // 本当のダブルタップ（同じ指で連続2回短時間タップ）のみリセット
-      if (this.lastTapTime > 0 && (now - this.lastTapTime < 200)) {
+      const tapDistance = Math.hypot(touch.clientX - this.lastTapX, touch.clientY - this.lastTapY);
+
+      // 30px以内の近接ダブルタップかつ等倍以外(scale !== 1)のときのみリセット
+      if (this.lastTapTime > 0 &&
+          (now - this.lastTapTime < 250) &&
+          tapDistance <= 30 &&
+          Math.abs(this.scale - 1.0) >= 0.005) {
         this.resetTransform();
         this.lastTapTime = 0;
       } else {
         this.lastTapTime = now;
+        this.lastTapX = touch.clientX;
+        this.lastTapY = touch.clientY;
       }
     }
   }
@@ -176,7 +212,7 @@ export class PinchZoomController {
   handleTouchEnd(e) {
     if (e.touches.length < 2 && this.isPinching) {
       this.isPinching = false;
-      this.lastTapTime = 0; // ピンチ終了時の指離れでダブルタップ判定されないよう保護
+      this.lastTapTime = 0;
 
       // 1.0x 付近（0.95 〜 1.05）は 1.0x にスナップ
       if (this.scale > 0.95 && this.scale < 1.05) {
@@ -239,7 +275,7 @@ export class PinchZoomController {
       this.target.style.marginRight = '';
       this.target.style.marginBottom = '';
     } else if (s > 1.0) {
-      // 拡大時: (0 0) 基準 + スクロール焦点連動（画面中央または2本指の中心から放射状に拡大）
+      // 拡大時: (0 0) 基準 + スクロール焦点連動
       this.target.style.transformOrigin = '0 0';
       this.target.style.transform = `scale(${s})`;
       this.target.style.marginLeft = '';
@@ -247,7 +283,7 @@ export class PinchZoomController {
       const baseHeight = this.target.offsetHeight || 500;
       this.target.style.marginBottom = `${(s - 1) * baseHeight}px`;
     } else {
-      // 縮小時: (50% 0) 基準 + ネガティブマージンで縦スクロール領域を縮小領域にピッタリ合わせる
+      // 縮小時: (50% 0) 基準 + ネガティブマージンで縦スクロール領域を縮小領域に合わせる
       this.target.style.transformOrigin = '50% 0';
       this.target.style.transform = `scale(${s})`;
       this.target.style.marginLeft = '';

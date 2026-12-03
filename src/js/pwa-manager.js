@@ -31,6 +31,7 @@ export function isStandalone() {
 export class PwaManager {
   constructor(options = {}) {
     this.onUpdateAvailable = options.onUpdateAvailable || null;
+    this.onOpenIosGuide = options.onOpenIosGuide || null;
     this.init();
   }
 
@@ -52,7 +53,7 @@ export class PwaManager {
       return;
     }
 
-    window.addEventListener('load', () => {
+    const doRegister = () => {
       navigator.serviceWorker.register('./sw.js').then((registration) => {
         console.log('[PWA] Service Worker registered with scope:', registration.scope);
 
@@ -88,7 +89,13 @@ export class PwaManager {
           window.location.reload();
         }
       });
-    });
+    };
+
+    if (document.readyState === 'complete') {
+      doRegister();
+    } else {
+      window.addEventListener('load', doRegister, { once: true });
+    }
   }
 
   handleUpdate(worker) {
@@ -114,7 +121,7 @@ export class PwaManager {
       container.className = 'pwa-update-toast';
       container.innerHTML = `
         <div class="pwa-toast-content">
-          <span>🚀 新しいバージョンが利用可能です</span>
+          <span>新しいバージョンが利用可能です</span>
           <button id="btn-pwa-apply-update" class="pwa-toast-btn">今すぐ更新</button>
         </div>
       `;
@@ -180,14 +187,19 @@ export class PwaManager {
       });
     } else {
       // Fallback for browsers where beforeinstallprompt didn't fire or wasn't available
-      alert('ブラウザの設定メニュー（⋮ または 共有）から「アプリをインストール」または「ホーム画面に追加」を選択してください。');
+      alert('ブラウザの設定メニュー（その他 または 共有）から「アプリをインストール」または「ホーム画面に追加」を選択してください。');
     }
   }
 
   showIosGuideModal() {
     const modal = document.getElementById('ios-install-modal');
+    if (typeof this.onOpenIosGuide === 'function' && modal) {
+      this.onOpenIosGuide(modal);
+      return;
+    }
     if (modal) {
       modal.classList.add('open', 'visible');
+      modal.setAttribute('aria-hidden', 'false');
     }
   }
 }

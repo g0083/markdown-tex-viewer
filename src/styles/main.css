@@ -15,6 +15,7 @@
   --accent-hover: #4338ca;
   --accent-light: #312e81;
   --success-color: #10b981;
+  --warning-color: #f59e0b;
   --danger-color: #ef4444;
   --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'Fira Code', monospace;
@@ -421,7 +422,8 @@ body.preview-header-collapsed .quick-toolbar {
   }
 
   .view-split #editor-pane {
-    flex: 0 0 50%;
+    flex: 0 0 calc(50% - 5px);
+    min-width: 0;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -440,7 +442,8 @@ body.preview-header-collapsed .quick-toolbar {
   }
 
   .view-split #preview-pane {
-    flex: 0 0 calc(50% - 10px);
+    flex: 1 1 0;
+    min-width: 0;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -455,7 +458,8 @@ body.preview-header-collapsed .quick-toolbar {
   }
 
   .view-split #editor-pane {
-    flex: 0 0 50%;
+    flex: 0 0 calc(50% - 6px);
+    min-height: 0;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -474,7 +478,8 @@ body.preview-header-collapsed .quick-toolbar {
   }
 
   .view-split #preview-pane {
-    flex: 0 0 calc(50% - 12px);
+    flex: 1 1 0;
+    min-height: 0;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -556,6 +561,11 @@ body.preview-header-collapsed .quick-toolbar {
 .pane-badge.success {
   background: #064e3b;
   color: #6ee7b7;
+}
+
+.pane-badge.info {
+  background: rgba(59, 130, 246, 0.2);
+  color: #60a5fa;
 }
 
 /* Editor Component */
@@ -749,21 +759,15 @@ body.preview-header-collapsed .quick-toolbar {
 /* ------------------------------------------------------------- */
 .katex {
   font-family: 'KaTeX_Main', 'Times New Roman', serif !important;
-  color: var(--text-primary) !important;
+  color: var(--text-primary);
   font-size: 1.1em !important;
   line-height: 1.2 !important;
   text-indent: 0 !important;
   max-width: 100% !important;
 }
 
-.katex * {
-  color: var(--text-primary) !important;
-  border-color: var(--text-primary) !important;
-}
-
 .katex-html {
   display: inline-block !important;
-  color: var(--text-primary) !important;
   max-width: 100% !important;
 }
 
@@ -1328,9 +1332,9 @@ select.text-input-field option {
   white-space: pre-wrap;
 }
 
-.log-entry.error { color: #f87171; }
-.log-entry.warn { color: #fbbf24; }
-.log-entry.info { color: #60a5fa; }
+.log-entry.log-error, .log-entry.error { color: #f87171; }
+.log-entry.log-warn, .log-entry.warn { color: #fbbf24; }
+.log-entry.log-info, .log-entry.info { color: #60a5fa; }
 
 /* Toast */
 .toast {
@@ -1634,8 +1638,8 @@ select.text-input-field option {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
 }
 
-[data-theme="light"] .typst-rendered-preview svg,
-[data-theme="light"] .typst-rendered-preview svg.typst-doc {
+[data-theme-type="light"] .typst-rendered-preview svg,
+[data-theme-type="light"] .typst-rendered-preview svg.typst-doc {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
 }
 
@@ -2020,57 +2024,6 @@ select.text-input-field option {
   font-size: 0.65rem;
 }
 
-/* Keyboard Companion Bar (Mobile Quick TeX Toolbar) */
-.keyboard-companion-bar {
-  display: none;
-  background: var(--bg-secondary);
-  border-top: 1px solid var(--border-color);
-  padding: 6px 8px;
-  z-index: 90;
-  box-shadow: 0 -2px 8px rgba(0,0,0,0.15);
-}
-
-@media (max-width: 768px) {
-  .keyboard-companion-bar {
-    display: block;
-    position: sticky;
-    bottom: 0;
-  }
-}
-
-.companion-scroll {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.companion-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.cp-btn {
-  flex: 0 0 auto;
-  background: var(--bg-tertiary);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 0.85rem;
-  font-family: var(--font-mono);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.15s, transform 0.1s;
-}
-
-.cp-btn:active {
-  background: var(--accent-color);
-  color: #ffffff;
-  transform: scale(0.94);
-}
-
 /* Table of Contents (TOC) Drawer - Matches TeX Drawer positioning */
 .toc-drawer {
   position: fixed;
@@ -2116,6 +2069,11 @@ select.text-input-field option {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
   padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;

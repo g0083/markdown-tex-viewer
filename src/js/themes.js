@@ -25,6 +25,26 @@ const DEFAULT_CUSTOM_COLORS = {
   quoteBorderColor: '#8257e5'
 };
 
+/**
+ * Determines whether a hex color (#RGB or #RRGGBB) is dark using WCAG relative luminance.
+ */
+export function isColorDark(hex) {
+  if (typeof hex !== 'string') return true;
+  let clean = hex.trim().replace(/^#/, '');
+  if (clean.length === 3) {
+    clean = clean.split('').map(c => c + c).join('');
+  }
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return true;
+
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+
+  const toLinear = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  return luminance < 0.179;
+}
+
 export const BUILTIN_THEMES = [
   {
     id: 'github-dark',
@@ -255,21 +275,26 @@ export function getCustomThemesList() {
 
 export function saveCustomThemesList(list) {
   if (!isLocalStorageAvailable) return;
-  localStorage.setItem('md_studio_custom_themes_list', JSON.stringify(list));
+  try {
+    localStorage.setItem('md_studio_custom_themes_list', JSON.stringify(list));
+  } catch (e) {
+    console.warn('[Themes] Failed to save custom themes list:', e);
+  }
 }
 
-export function createCustomTheme(name) {
+export function createCustomTheme(name, initialColors = {}) {
   const list = getCustomThemesList();
   const id = `custom_${Date.now()}`;
   const themeName = (name || 'カスタムテーマ').trim();
+  const mergedColors = { ...DEFAULT_CUSTOM_COLORS, ...initialColors };
   const newTheme = {
     id,
     name: themeName,
     desc: '作成したテーマ',
-    isDark: true,
+    isDark: isColorDark(mergedColors.bgPrimary),
     isCustom: true,
-    ...DEFAULT_CUSTOM_COLORS,
-    swatch: [DEFAULT_CUSTOM_COLORS.bgPrimary, DEFAULT_CUSTOM_COLORS.bgSecondary, DEFAULT_CUSTOM_COLORS.accentColor]
+    ...mergedColors,
+    swatch: [mergedColors.bgPrimary, mergedColors.bgSecondary, mergedColors.accentColor]
   };
   list.push(newTheme);
   saveCustomThemesList(list);
@@ -280,11 +305,13 @@ export function updateCustomTheme(id, newColors) {
   const list = getCustomThemesList();
   const index = list.findIndex(t => t.id === id);
   if (index !== -1) {
+    const nextBgPrimary = newColors.bgPrimary || list[index].bgPrimary;
     list[index] = {
       ...list[index],
       ...newColors,
+      isDark: isColorDark(nextBgPrimary),
       swatch: [
-        newColors.bgPrimary || list[index].bgPrimary,
+        nextBgPrimary,
         newColors.bgSecondary || list[index].bgSecondary,
         newColors.accentColor || list[index].accentColor
       ]
@@ -331,7 +358,11 @@ export function setActiveThemeId(id) {
   const theme = getTheme(id);
   activeThemeId = theme.id;
   if (isLocalStorageAvailable) {
-    localStorage.setItem('md_studio_theme', theme.id);
+    try {
+      localStorage.setItem('md_studio_theme', theme.id);
+    } catch (e) {
+      console.warn('[Themes] Failed to persist active theme:', e);
+    }
   }
   applyThemeToDOM(theme);
 }
@@ -343,7 +374,11 @@ export function getMathBlockFrame() {
 export function setMathBlockFrame(enabled) {
   mathBlockFrame = !!enabled;
   if (isLocalStorageAvailable) {
-    localStorage.setItem('md_studio_math_frame', mathBlockFrame ? 'true' : 'false');
+    try {
+      localStorage.setItem('md_studio_math_frame', mathBlockFrame ? 'true' : 'false');
+    } catch (e) {
+      console.warn('[Themes] Failed to persist math block frame:', e);
+    }
   }
 }
 
@@ -354,7 +389,14 @@ export function applyThemeToDOM(themeInput) {
 
   root.setAttribute('data-theme', theme.id);
   root.setAttribute('data-theme-type', theme.isDark ? 'dark' : 'light');
-  document.body.className = `theme-${theme.id} ${theme.isDark ? 'theme-dark' : 'theme-light'}`;
+
+  // Replace only theme-* classes on body to preserve other state classes (e.g., preview-header-collapsed, is-printing)
+  Array.from(document.body.classList).forEach((cls) => {
+    if (cls.startsWith('theme-')) {
+      document.body.classList.remove(cls);
+    }
+  });
+  document.body.classList.add(`theme-${theme.id}`, theme.isDark ? 'theme-dark' : 'theme-light');
 
   // Set CSS variables on :root
   root.style.setProperty('--bg-primary', theme.bgPrimary);
