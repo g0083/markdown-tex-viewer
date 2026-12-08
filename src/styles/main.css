@@ -238,21 +238,8 @@ html, body {
   padding-right: 12px;
   z-index: 100;
   flex-shrink: 0;
-  max-height: 100px;
   opacity: 1;
   overflow: hidden;
-  transition: max-height 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, padding 0.25s ease, border-width 0.25s ease;
-}
-
-body.preview-header-collapsed .app-header {
-  max-height: 0 !important;
-  height: 0 !important;
-  min-height: 0 !important;
-  padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border-bottom-width: 0 !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
 }
 
 .header-brand {
@@ -349,21 +336,52 @@ body.preview-header-collapsed .app-header {
   -webkit-overflow-scrolling: touch;
   z-index: 99;
   flex-shrink: 0;
-  max-height: 100px;
   opacity: 1;
-  transition: max-height 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, padding 0.25s ease, border-width 0.25s ease;
 }
 
-body.preview-header-collapsed .quick-toolbar {
-  max-height: 0 !important;
-  height: 0 !important;
-  min-height: 0 !important;
+/* Preview-only mode: decouple top bars from flex layout so collapsing uses GPU transform with zero reflow/jitter */
+body.view-mode-preview .app-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform, opacity;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+body.view-mode-preview .quick-toolbar {
+  position: fixed;
+  top: calc(var(--header-height) + var(--safe-area-top));
+  left: 0;
+  right: 0;
+  will-change: transform, opacity;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+}
+
+body.view-mode-preview.preview-header-collapsed .app-header {
+  transform: translate3d(0, -100%, 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.view-mode-preview.preview-header-collapsed .quick-toolbar {
+  transform: translate3d(0, calc(-1 * (var(--header-height) + var(--toolbar-height) + var(--safe-area-top))), 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.view-mode-preview .app-layout {
+  padding-top: var(--safe-area-top);
+}
+
+body.view-mode-preview #markdown-preview {
+  padding-top: calc(var(--header-height) + var(--toolbar-height) - 32px + 16px);
+  scroll-padding-top: calc(var(--header-height) + var(--toolbar-height) - 32px + 16px);
+}
+
+body.is-printing.view-mode-preview .app-layout,
+body.is-printing.view-mode-preview #markdown-preview {
   padding-top: 0 !important;
-  padding-bottom: 0 !important;
-  border-bottom-width: 0 !important;
-  opacity: 0 !important;
-  overflow: hidden !important;
-  pointer-events: none !important;
 }
 
 .toolbar-scroll {

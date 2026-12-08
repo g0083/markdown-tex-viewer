@@ -833,21 +833,59 @@ class MDTexViewerApp {
     const preview = this.elements.previewContainer;
     if (!preview) return;
 
-    let lastScrollTop = 0;
-    preview.addEventListener('scroll', () => {
+    let lastScrollTop = preview.scrollTop || 0;
+    let scrollDelta = 0;
+    let rafId = null;
+
+    const updateHeaderState = () => {
+      rafId = null;
       // ONLY collapse header when in 'preview' view mode! Never in editor/split mode!
       if (this.currentViewMode !== 'preview') {
         document.body.classList.remove('preview-header-collapsed');
+        lastScrollTop = 0;
+        scrollDelta = 0;
         return;
       }
 
-      const st = preview.scrollTop;
-      if (st > lastScrollTop && st > 60) {
-        document.body.classList.add('preview-header-collapsed');
-      } else if (st < lastScrollTop || st <= 20) {
+      const st = Math.max(0, preview.scrollTop);
+      const maxScroll = Math.max(0, preview.scrollHeight - preview.clientHeight);
+
+      if (st <= 24) {
         document.body.classList.remove('preview-header-collapsed');
+        lastScrollTop = st;
+        scrollDelta = 0;
+        return;
       }
-      lastScrollTop = Math.max(0, st);
+
+      const diff = st - lastScrollTop;
+      lastScrollTop = st;
+
+      // Ignore sub-pixel / micro jitter
+      if (Math.abs(diff) < 2) return;
+
+      // Ignore rubber-band bounce at the bottom edge
+      if (maxScroll > 0 && st >= maxScroll - 4 && diff < 0) {
+        return;
+      }
+
+      if ((diff > 0 && scrollDelta < 0) || (diff < 0 && scrollDelta > 0)) {
+        scrollDelta = 0;
+      }
+      scrollDelta += diff;
+
+      if (scrollDelta >= 20 && st > 72) {
+        document.body.classList.add('preview-header-collapsed');
+        scrollDelta = 0;
+      } else if (scrollDelta <= -28) {
+        document.body.classList.remove('preview-header-collapsed');
+        scrollDelta = 0;
+      }
+    };
+
+    preview.addEventListener('scroll', () => {
+      if (rafId === null) {
+        rafId = requestAnimationFrame(updateHeaderState);
+      }
     }, { passive: true });
   }
 
@@ -994,8 +1032,10 @@ class MDTexViewerApp {
 
   setViewMode(mode) {
     this.currentViewMode = mode;
-    if (mode !== 'preview') {
-      document.body.classList.remove('preview-header-collapsed');
+    if (mode === 'preview') {
+      document.body.classList.add('view-mode-preview');
+    } else {
+      document.body.classList.remove('view-mode-preview', 'preview-header-collapsed');
     }
     const container = this.elements.appContainer;
     container.classList.remove('view-split', 'view-editor-only', 'view-preview-only');
