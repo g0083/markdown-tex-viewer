@@ -59,6 +59,7 @@ class MDTexViewerApp {
     this.initEventListeners();
     this.initPreviewScrollHeaderHide();
     this.loadInitialContent();
+    this.initPwaFileAndShareHandlers();
   }
 
   initDOMReferences() {
@@ -1002,6 +1003,54 @@ class MDTexViewerApp {
       }
     }
     return false;
+  }
+
+  initPwaFileAndShareHandlers() {
+    // 1. Desktop PWA File Handling API (launchQueue)
+    if ('launchQueue' in window && typeof window.launchQueue.setConsumer === 'function') {
+      window.launchQueue.setConsumer(async (launchParams) => {
+        if (!launchParams || !Array.isArray(launchParams.files) || launchParams.files.length === 0) return;
+        const handle = launchParams.files[0];
+        if (!handle || typeof handle.getFile !== 'function') return;
+        try {
+          const file = await handle.getFile();
+          const text = await file.text();
+          this.fileHandle = handle;
+          this.applyLoadedDocument(file.name, text, {
+            resetFileHandle: false,
+            saveRecent: true,
+            persistContent: true
+          });
+          showToast(`${file.name} を開きました`);
+        } catch (err) {
+          console.warn('[PWA File Handling] Failed to open launched file:', err);
+          showToast('ファイルの読み込みに失敗しました');
+        }
+      });
+    }
+
+    // 2. Android PWA Web Share Target (payload staged in Cache Storage by sw.js)
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('share-target') === '1' && 'caches' in window) {
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch (_) {}
+
+      (async () => {
+        try {
+          const cache = await caches.open('md-tex-share-target-v1');
+          const res = await cache.match('/__shared-target-payload__');
+          if (!res) return;
+          const payload = await res.json();
+          await cache.delete('/__shared-target-payload__');
+          if (payload && payload.content !== undefined) {
+            this.loadOpenedFile(payload.title || 'Shared_Document.md', payload.content);
+          }
+        } catch (err) {
+          console.warn('[PWA Share Target] Failed to load shared payload:', err);
+        }
+      })();
+    }
   }
 
   loadInitialContent() {

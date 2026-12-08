@@ -1,4 +1,6 @@
-const CACHE_NAME = 'md-tex-viewer-v12';
+const CACHE_NAME = 'md-tex-viewer-v13';
+const SHARE_CACHE_NAME = 'md-tex-share-target-v1';
+const SHARE_CACHE_KEY = '/__shared-target-payload__';
 
 const STATIC_ASSETS = [
   '/',
@@ -51,6 +53,48 @@ function isHashedAsset(pathname) {
 
 // Fetch Event
 self.addEventListener('fetch', (event) => {
+  const reqUrl = new URL(event.request.url);
+
+  // Handle Android/Web Share Target POST requests
+  if (event.request.method === 'POST' && reqUrl.pathname === '/share-target') {
+    event.respondWith((async () => {
+      try {
+        const formData = await event.request.formData();
+        const sharedFile = formData.get('file');
+        const rawTitle = (formData.get('title') || '').toString().trim();
+        const rawText = (formData.get('text') || '').toString();
+        const rawUrl = (formData.get('url') || '').toString().trim();
+
+        let title = 'Shared_Document.md';
+        let content = '';
+
+        if (sharedFile && typeof sharedFile.text === 'function') {
+          content = await sharedFile.text();
+          title = sharedFile.name || (rawTitle ? `${rawTitle}.md` : title);
+        } else {
+          if (rawTitle) {
+            title = rawTitle.endsWith('.md') ? rawTitle : `${rawTitle}.md`;
+            content = `# ${rawTitle}\n\n`;
+          }
+          if (rawText) content += rawText;
+          if (rawUrl) content += (content ? '\n\n' : '') + rawUrl;
+        }
+
+        const cache = await caches.open(SHARE_CACHE_NAME);
+        await cache.put(
+          SHARE_CACHE_KEY,
+          new Response(JSON.stringify({ title, content, receivedAt: Date.now() }), {
+            headers: { 'Content-Type': 'application/json; charset=utf-8' }
+          })
+        );
+      } catch (err) {
+        console.warn('[Service Worker] Share target handling failed:', err);
+      }
+      return Response.redirect('/?share-target=1', 303);
+    })());
+    return;
+  }
+
   if (event.request.method !== 'GET') return;
 
   let requestUrl = event.request.url;
